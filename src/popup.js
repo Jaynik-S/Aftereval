@@ -6,6 +6,7 @@ import {
   parseChessComGameUrl,
 } from './archive.js';
 import { openPgn, openSaved, savedReviews } from './library.js';
+import { initTheme } from './theme.js';
 
 const RECENT_LIMIT = 10;
 const MAX_MONTHS = 3;
@@ -16,6 +17,8 @@ const el = {
   pasteToggle: document.getElementById('paste-toggle'),
   refreshBtn: /** @type {HTMLButtonElement} */ (document.getElementById('refresh-btn')),
   settingsToggle: document.getElementById('settings-toggle'),
+  settingsLabel: document.getElementById('settings-label'),
+  themeSelect: /** @type {HTMLSelectElement | null} */ (document.getElementById('theme-select')),
   statusBanner: document.getElementById('status-banner'),
   settingsPanel: document.getElementById('settings-panel'),
   usernameForm: document.getElementById('username-form'),
@@ -61,6 +64,9 @@ const state = {
   loadSeq: 0,
 };
 
+const themeController = initTheme(el.themeSelect);
+window.addEventListener('pagehide', () => themeController.destroy());
+
 function makeEl(tag, className, text) {
   const node = document.createElement(tag);
   if (className) {
@@ -70,25 +76,6 @@ function makeEl(tag, className, text) {
     node.textContent = text;
   }
   return node;
-}
-
-function makeChevron() {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('class', 'row-chevron');
-  svg.setAttribute('width', '14');
-  svg.setAttribute('height', '14');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', 'M6 3.75L10.25 8L6 12.25');
-  path.setAttribute('stroke', 'currentColor');
-  path.setAttribute('stroke-width', '1.6');
-  path.setAttribute('stroke-linecap', 'round');
-  path.setAttribute('stroke-linejoin', 'round');
-  svg.appendChild(path);
-  return svg;
 }
 
 function setStatus(message, tone = 'info') {
@@ -129,6 +116,13 @@ function getPendingInfo(pending) {
 function urlKeyFrom(rawUrl) {
   const parsed = parseChessComGameUrl(rawUrl);
   return parsed ? `${parsed.type}:${parsed.id}` : '';
+}
+
+function formatTimeClass(tc) {
+  if (!tc || typeof tc !== 'string') {
+    return '';
+  }
+  return tc.charAt(0).toUpperCase() + tc.slice(1);
 }
 
 function formatTimeControl(tc) {
@@ -172,6 +166,13 @@ function formatRelativeTime(timestampMs) {
   if (diffMs >= 0 && diffHr < 24) {
     return `${diffHr}h ago`;
   }
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffMs >= 0 && diffDay === 1) {
+    return 'Yesterday';
+  }
+  if (diffMs >= 0 && diffDay < 7) {
+    return `${diffDay}d ago`;
+  }
   const date = new Date(timestampMs);
   const currentYear = new Date(now).getFullYear();
   if (date.getFullYear() === currentYear) {
@@ -190,21 +191,33 @@ function formatResultLabel(result) {
   return '—';
 }
 
-function computeOutcome(game, username) {
-  const result = game.result;
+function getPerspective(game, username) {
   if (!username) {
-    return { label: formatResultLabel(result), outcome: 'neutral' };
+    return { selfColor: null, opponent: null };
   }
   const userLower = username.toLowerCase();
   const whiteName = (game.white?.name || '').toLowerCase();
   const blackName = (game.black?.name || '').toLowerCase();
 
   if (whiteName === userLower) {
+    return { selfColor: 'w', opponent: game.black || { name: 'Black', rating: null } };
+  }
+  if (blackName === userLower) {
+    return { selfColor: 'b', opponent: game.white || { name: 'White', rating: null } };
+  }
+  return { selfColor: null, opponent: null };
+}
+
+function computeOutcome(game, username) {
+  const result = game.result;
+  const { selfColor } = getPerspective(game, username);
+
+  if (selfColor === 'w') {
     if (result === '1-0') return { label: 'Win', outcome: 'win' };
     if (result === '0-1') return { label: 'Loss', outcome: 'loss' };
     if (result === '1/2-1/2') return { label: 'Draw', outcome: 'draw' };
   }
-  if (blackName === userLower) {
+  if (selfColor === 'b') {
     if (result === '0-1') return { label: 'Win', outcome: 'win' };
     if (result === '1-0') return { label: 'Loss', outcome: 'loss' };
     if (result === '1/2-1/2') return { label: 'Draw', outcome: 'draw' };
@@ -316,6 +329,16 @@ function updatePgnPendingNote() {
   el.pgnPendingNote.hidden = false;
 }
 
+function renderHeader() {
+  if (state.username) {
+    el.settingsLabel.textContent = state.username;
+    el.settingsToggle.title = `Chess.com username: ${state.username}`;
+  } else {
+    el.settingsLabel.textContent = 'Set username';
+    el.settingsToggle.title = 'Set Chess.com username';
+  }
+}
+
 function setActiveTab(tab) {
   state.activeTab = tab === 'saved' ? 'saved' : 'recent';
   const isRecent = state.activeTab === 'recent';
@@ -344,61 +367,68 @@ function buildGameRow(game, { isSaved = false, isPending = false, onClick }) {
   button.title = formatPlayerTitle(game);
   button.addEventListener('click', onClick);
 
+  const left = makeEl('div', 'game-left');
+  const { selfColor, opponent } = getPerspective(game, state.username);
+
+  const colorSq = makeEl(
+    'span',
+    `color-sq ${selfColor === 'w' ? 'color-sq--w' : selfColor === 'b' ? 'color-sq--b' : 'color-sq--neutral'}`
+  );
+  colorSq.setAttribute('aria-hidden', 'true');
+  left.appendChild(colorSq);
+
   const info = makeEl('div', 'game-info');
-
   const matchup = makeEl('div', 'game-matchup');
-  const userLower = state.username ? state.username.toLowerCase() : '';
 
-  const whiteName = makeEl('span', 'player-name', game.white?.name || 'White');
-  if (userLower && (game.white?.name || '').toLowerCase() === userLower) {
-    whiteName.classList.add('is-self');
-  }
-  matchup.appendChild(whiteName);
-  if (Number.isFinite(game.white?.rating)) {
-    matchup.appendChild(makeEl('span', 'player-rating', `(${game.white.rating})`));
-  }
-  matchup.appendChild(makeEl('span', 'versus', 'vs'));
-  const blackName = makeEl('span', 'player-name', game.black?.name || 'Black');
-  if (userLower && (game.black?.name || '').toLowerCase() === userLower) {
-    blackName.classList.add('is-self');
-  }
-  matchup.appendChild(blackName);
-  if (Number.isFinite(game.black?.rating)) {
-    matchup.appendChild(makeEl('span', 'player-rating', `(${game.black.rating})`));
+  if (selfColor && opponent) {
+    matchup.appendChild(makeEl('span', 'player-name', `vs ${opponent.name || 'Opponent'}`));
+    if (Number.isFinite(opponent.rating)) {
+      matchup.appendChild(makeEl('span', 'player-rating', String(opponent.rating)));
+    }
+  } else {
+    matchup.appendChild(makeEl('span', 'player-name', game.white?.name || 'White'));
+    if (Number.isFinite(game.white?.rating)) {
+      matchup.appendChild(makeEl('span', 'player-rating', `(${game.white.rating})`));
+    }
+    matchup.appendChild(makeEl('span', 'versus', 'vs'));
+    matchup.appendChild(makeEl('span', 'player-name', game.black?.name || 'Black'));
+    if (Number.isFinite(game.black?.rating)) {
+      matchup.appendChild(makeEl('span', 'player-rating', `(${game.black.rating})`));
+    }
   }
   info.appendChild(matchup);
 
   const meta = makeEl('div', 'game-meta');
-  if (isPending) {
-    meta.appendChild(makeEl('span', 'pill pill-pending', 'Detected'));
-  }
-  if (isSaved) {
-    meta.appendChild(makeEl('span', 'pill pill-saved', 'Saved'));
-  }
-  if (game.timeClass) {
-    meta.appendChild(makeEl('span', 'pill', game.timeClass));
-  }
-  const tcLabel = formatTimeControl(game.timeControl);
-  if (tcLabel) {
-    meta.appendChild(makeEl('span', '', tcLabel));
-  }
   const timestamp = Number.isFinite(game.endTime) ? game.endTime : game.savedAt;
   const rel = formatRelativeTime(timestamp);
-  if (rel) {
-    const timeEl = makeEl('span', '', rel);
-    timeEl.title = new Date(timestamp).toLocaleString();
-    meta.appendChild(timeEl);
+  const metaParts = [
+    formatTimeClass(game.timeClass) || formatTimeControl(game.timeControl),
+    rel,
+  ].filter(Boolean);
+  if (metaParts.length > 0) {
+    const metaText = makeEl('span', '', metaParts.join(' · '));
+    if (rel && Number.isFinite(timestamp)) {
+      metaText.title = new Date(timestamp).toLocaleString();
+    }
+    meta.appendChild(metaText);
+  }
+  if (isPending) {
+    meta.appendChild(makeEl('span', 'tag tag-pending', 'Detected'));
+  }
+  if (isSaved) {
+    meta.appendChild(makeEl('span', 'tag tag-saved', 'Saved'));
   }
   info.appendChild(meta);
+
+  left.appendChild(info);
 
   const right = makeEl('div', 'game-right');
   const { label, outcome } = computeOutcome(game, state.username);
   const chip = makeEl('span', 'result-chip', label);
   chip.dataset.outcome = outcome;
   right.appendChild(chip);
-  right.appendChild(makeChevron());
 
-  button.appendChild(info);
+  button.appendChild(left);
   button.appendChild(right);
   return button;
 }
@@ -442,33 +472,56 @@ function renderPending() {
   el.pendingActions.replaceChildren();
 
   const parsed = pending.parsed;
-  el.pendingId.textContent = parsed ? `${parsed.type} #${parsed.id}` : '';
+  el.pendingId.textContent = parsed ? `${parsed.type.toUpperCase()} #${parsed.id}` : '';
 
-  function action(label, handler, style = 'secondary') {
-    const button = makeEl('button', 'btn btn-compact btn-' + style, label);
+  function action(label, handler, classes = 'btn btn-compact btn-secondary') {
+    const button = makeEl('button', classes, label);
     button.type = 'button';
     button.addEventListener('click', handler);
     el.pendingActions.appendChild(button);
   }
+
   const saved = findSavedMatchForPending(pending);
   const game = saved || state.pendingGame;
   const paste = () => setPgnPanelOpen(true, { focus: true });
   el.pendingSection.dataset.state = game ? 'ready' : 'waiting';
-  el.pendingLabel.textContent = game ? 'Game ready' : 'Game finished';
+  el.pendingLabel.textContent = 'Finished game detected';
+
   if (game) {
     const matchup = makeEl('div', 'pending-matchup');
-    const players = makeEl('span', 'pending-players', formatPlayerTitle(game));
-    players.title = players.textContent;
+    const players = makeEl('span', 'pending-players');
+    const { selfColor, opponent } = getPerspective(game, state.username);
+    if (selfColor && opponent) {
+      players.appendChild(document.createTextNode(`vs ${opponent.name || 'Opponent'}`));
+      if (Number.isFinite(opponent.rating)) {
+        players.appendChild(makeEl('span', 'pending-rating', ` (${opponent.rating})`));
+      }
+    } else {
+      players.textContent = formatPlayerTitle(game);
+    }
+    players.title = formatPlayerTitle(game);
+
     const { label, outcome } = computeOutcome(game, state.username);
     const chip = makeEl('span', 'result-chip', label);
     chip.dataset.outcome = outcome;
     matchup.append(players, chip);
-    const details = saved ? ['Saved review', formatRelativeTime(saved.savedAt)]
-      : [game.timeClass, formatTimeControl(game.timeControl), formatRelativeTime(game.endTime)];
+
+    const colorLabel = selfColor === 'w' ? 'White' : selfColor === 'b' ? 'Black' : '';
+    const details = saved
+      ? [colorLabel, 'Saved review', formatRelativeTime(saved.savedAt)]
+      : [
+          colorLabel,
+          formatTimeClass(game.timeClass) || formatTimeControl(game.timeControl),
+          formatRelativeTime(game.endTime),
+        ];
     el.pendingBody.append(matchup, makeEl('div', 'pending-meta', details.filter(Boolean).join(' · ')));
+
     const opts = { pendingToMark: pending, errorTarget: el.pendingError };
-    action('Analyze', () => saved ? handleOpenSaved(saved.id, opts)
-      : handleOpenPgn(game.pgn, game.url, opts), 'primary');
+    action(
+      'Analyze',
+      () => (saved ? handleOpenSaved(saved.id, opts) : handleOpenPgn(game.pgn, game.url, opts)),
+      'btn btn-primary btn-hero'
+    );
   } else {
     const canLookUp = parsed && state.username;
     if (canLookUp && state.recentLoading) {
@@ -476,17 +529,28 @@ function renderPending() {
     } else {
       let note = 'This game has no public game ID. Paste its PGN to review it.';
       if (parsed && !state.username) note = 'Save your username to find this game or paste its PGN.';
-      if (canLookUp) note = state.recentError || 'This game is not in your public archive yet. Check again shortly or paste its PGN.';
+      if (canLookUp) {
+        note =
+          state.recentError ||
+          'This game is not in your public archive yet. Check again shortly or paste its PGN.';
+      }
       el.pendingBody.append(makeEl('p', 'pending-note', note));
     }
-    action('Analyze from PGN', paste, 'primary');
-    if (canLookUp && !state.recentLoading) action('Check again', () => refreshAll());
+    action('Analyze from PGN', paste, 'btn btn-primary btn-compact');
+    if (canLookUp && !state.recentLoading) {
+      action('Check again', () => refreshAll(), 'btn btn-secondary btn-compact');
+    }
   }
-  action('Dismiss', async () => {
-    await chrome.runtime.sendMessage({ type: 'dismiss', key: pending.key });
-    state.pending = null;
-    renderAll();
-  }, 'ghost');
+
+  action(
+    'Dismiss',
+    async () => {
+      await chrome.runtime.sendMessage({ type: 'dismiss', key: pending.key });
+      state.pending = null;
+      renderAll();
+    },
+    'btn btn-quiet'
+  );
 }
 
 function renderRecent() {
@@ -503,7 +567,7 @@ function renderRecent() {
     el.recentContent.appendChild(
       renderEmptyState({
         title: 'Connect your Chess.com username',
-        copy: 'Replay lists your latest completed standard games from Chess.com’s public archive.',
+        copy: 'Aftereval lists your latest completed standard games from Chess.com’s public archive.',
         actions: [
           {
             label: 'Set username',
@@ -648,6 +712,7 @@ function renderSaved() {
 }
 
 function renderAll() {
+  renderHeader();
   renderPending();
   renderRecent();
   renderSaved();
@@ -773,7 +838,6 @@ async function refreshAll() {
     if (state.recent.length > 0) {
       setStatus(message, 'error');
     }
-
   } finally {
     if (seq === state.loadSeq) {
       state.recentLoading = false;

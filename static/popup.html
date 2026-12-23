@@ -1,9 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="studio-charcoal">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Replay</title>
+    <title>Aftereval</title>
+    <script src="theme-init.js"></script>
+    <link rel="stylesheet" href="themes.css">
     <link rel="stylesheet" href="popup.css">
     <script src="popup.js" defer></script>
   </head>
@@ -11,26 +13,36 @@
     <div class="app">
       <header class="header">
         <div class="brand">
-          <svg class="brand-mark" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <rect width="20" height="20" rx="5" fill="#1e2a21"></rect>
-            <path d="M7.25 5.75L14 10L7.25 14.25V5.75Z" fill="#53b86a"></path>
+          <svg class="brand-mark" width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect class="brand-mark-bg" width="64" height="64" rx="14"></rect>
+            <rect class="brand-mark-stroke" x="1" y="1" width="62" height="62" rx="13" fill="none" stroke-width="2"></rect>
+            <rect class="brand-mark-bar" x="16" y="11" width="19" height="42" rx="4"></rect>
+            <path class="brand-mark-white" d="M17 25 H34 V49 C34 50.66 32.66 52 31 52 H20 C18.34 52 17 50.66 17 49 Z"></path>
+            <path class="brand-mark-pointer" d="M39 25 L50 18.5 V31.5 Z"></path>
           </svg>
-          <h1 class="brand-name">Replay</h1>
+          <h1 class="brand-name">Aftereval</h1>
         </div>
         <div class="header-actions">
           <button
-            id="paste-toggle"
-            class="btn btn-ghost btn-compact"
+            id="settings-toggle"
+            class="user-pill"
             type="button"
+            aria-label="Chess.com username settings"
+            title="Chess.com username"
             aria-expanded="false"
-            aria-controls="pgn-panel"
+            aria-controls="settings-panel"
           >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M5.5 3.5H4a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
-              <rect x="5.5" y="2" width="5" height="2.75" rx="0.75" stroke="currentColor" stroke-width="1.4"></rect>
+            <span id="settings-label" class="user-pill-label">Set username</span>
+            <svg class="user-pill-caret" width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
             </svg>
-            <span>Paste PGN</span>
           </button>
+          <span class="theme-select-wrap">
+            <select id="theme-select" class="theme-select" aria-label="Theme" title="Theme"></select>
+            <svg class="theme-select-chevron" width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </span>
           <button
             id="refresh-btn"
             class="icon-btn"
@@ -38,23 +50,9 @@
             aria-label="Refresh games"
             title="Refresh games"
           >
-            <svg class="icon-refresh" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.28" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
-              <path d="M13.25 2.75v2.75H10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
-            </svg>
-          </button>
-          <button
-            id="settings-toggle"
-            class="icon-btn"
-            type="button"
-            aria-label="Chess.com username settings"
-            title="Chess.com username"
-            aria-expanded="false"
-            aria-controls="settings-panel"
-          >
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <circle cx="8" cy="5.5" r="2.5" stroke="currentColor" stroke-width="1.4"></circle>
-              <path d="M3.25 13c.6-2.1 2.4-3.5 4.75-3.5s4.15 1.4 4.75 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            <svg class="icon-refresh" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.28" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"></path>
+              <path d="M13.25 2.75v2.75H10.5" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"></path>
             </svg>
           </button>
         </div>
@@ -83,7 +81,7 @@
         </form>
       </section>
 
-      <section id="pending-section" class="pending-card" aria-label="Detected finished game" hidden>
+      <section id="pending-section" class="pending-hero" aria-label="Detected finished game" hidden>
         <div class="pending-head">
           <span class="pending-badge">
             <span class="pending-dot" aria-hidden="true"></span>
@@ -96,54 +94,65 @@
         <p id="pending-error" class="field-error" role="alert" hidden></p>
       </section>
 
-      <section id="pgn-panel" class="panel pgn-panel" aria-label="Paste PGN" hidden>
-        <form id="pgn-form" novalidate>
-          <div class="pgn-header">
-            <label class="field-label" for="pgn-input">Paste finished PGN</label>
-            <span id="pgn-pending-note" class="pgn-note" hidden></span>
-          </div>
-          <p class="field-hint">Quick fallback for just-finished, private, or bot games.</p>
-          <textarea
-            id="pgn-input"
-            class="pgn-textarea"
-            rows="4"
-            placeholder='[Event "Live Chess"]&#10;[White "Alice"]&#10;[Black "Bob"]&#10;1. f3 e5 2. g4 Qh4# 0-1'
-            spellcheck="false"
-          ></textarea>
-          <p id="pgn-error" class="field-error" role="alert" hidden></p>
-          <div class="pgn-actions">
-            <button id="pgn-cancel" class="btn btn-ghost btn-compact" type="button">Cancel</button>
-            <button id="pgn-submit" class="btn btn-primary btn-compact" type="submit">Analyze PGN</button>
-          </div>
-        </form>
-      </section>
-
       <main class="main">
-        <div class="tabs" role="tablist" aria-label="Game lists">
+        <div class="tab-bar">
+          <div class="tabs" role="tablist" aria-label="Game lists">
+            <button
+              id="tab-recent"
+              class="tab"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="panel-recent"
+            >
+              <span>Recent</span>
+              <span id="recent-count" class="tab-count" hidden>0</span>
+            </button>
+            <button
+              id="tab-saved"
+              class="tab"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-saved"
+              tabindex="-1"
+            >
+              <span>Saved</span>
+              <span id="saved-count" class="tab-count" hidden>0</span>
+            </button>
+          </div>
           <button
-            id="tab-recent"
-            class="tab"
+            id="paste-toggle"
+            class="paste-link"
             type="button"
-            role="tab"
-            aria-selected="true"
-            aria-controls="panel-recent"
+            aria-expanded="false"
+            aria-controls="pgn-panel"
           >
-            <span>Recent</span>
-            <span id="recent-count" class="tab-count" hidden>0</span>
-          </button>
-          <button
-            id="tab-saved"
-            class="tab"
-            type="button"
-            role="tab"
-            aria-selected="false"
-            aria-controls="panel-saved"
-            tabindex="-1"
-          >
-            <span>Saved</span>
-            <span id="saved-count" class="tab-count" hidden>0</span>
+            + Paste PGN
           </button>
         </div>
+
+        <section id="pgn-panel" class="panel pgn-panel" aria-label="Paste PGN" hidden>
+          <form id="pgn-form" novalidate>
+            <div class="pgn-header">
+              <label class="field-label" for="pgn-input">Paste finished PGN</label>
+              <span id="pgn-pending-note" class="pgn-note" hidden></span>
+            </div>
+            <p class="field-hint">Quick fallback for just-finished, private, or bot games.</p>
+            <textarea
+              id="pgn-input"
+              class="pgn-textarea"
+              rows="4"
+              placeholder='[Event "Live Chess"]&#10;[White "Alice"]&#10;[Black "Bob"]&#10;1. f3 e5 2. g4 Qh4# 0-1'
+              spellcheck="false"
+            ></textarea>
+            <p id="pgn-error" class="field-error" role="alert" hidden></p>
+            <div class="pgn-actions">
+              <button id="pgn-cancel" class="btn btn-quiet btn-compact" type="button">Cancel</button>
+              <button id="pgn-submit" class="btn btn-primary btn-compact" type="submit">Analyze PGN</button>
+            </div>
+          </form>
+        </section>
 
         <div class="tab-panels">
           <div id="panel-recent" class="tab-panel" role="tabpanel" aria-labelledby="tab-recent">
