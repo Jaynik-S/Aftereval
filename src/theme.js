@@ -30,7 +30,17 @@ export function normalizeTheme(value) {
 export function applyTheme(value) {
   const id = normalizeTheme(value);
   if (typeof document !== 'undefined' && document.documentElement) {
-    document.documentElement.dataset.theme = id;
+    const root = document.documentElement;
+    const prev = root.dataset.theme;
+    if (prev && prev !== id) {
+      root.classList.add('theme-switching');
+      root.dataset.theme = id;
+      // Force style flush so transitions stay disabled for this paint only.
+      void root.offsetWidth;
+      root.classList.remove('theme-switching');
+    } else {
+      root.dataset.theme = id;
+    }
   }
   try {
     globalThis.localStorage?.setItem(THEME_LOCAL_KEY, id);

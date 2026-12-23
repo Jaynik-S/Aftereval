@@ -622,6 +622,13 @@
   fill: var(--accent);
 }
 
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
 /* Shared unobtrusive theme selector dropdown */
 .theme-select-wrap {
   position: relative;
@@ -634,7 +641,7 @@
   appearance: none;
   -webkit-appearance: none;
   margin: 0;
-  padding: 4px 22px 4px 8px;
+  padding: 4px 20px 4px 8px;
   border: 1px solid var(--border-subtle);
   border-radius: 999px;
   background: var(--bg-surface-2);
@@ -644,7 +651,7 @@
   font-weight: 600;
   line-height: 1.25;
   cursor: pointer;
-  max-width: 126px;
+  max-width: 138px;
   text-overflow: ellipsis;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }

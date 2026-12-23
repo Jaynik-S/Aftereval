@@ -58,7 +58,7 @@ try {
   console.log('Game-end signal, auto-opened Chrome popup and badge OK')
   async function popup() {
     const page = await context.newPage()
-    await page.setViewportSize({ width: 380, height: 600 })
+    await page.setViewportSize({ width: 400, height: 600 })
     await page.goto(root + 'popup.html')
     return page
   }
@@ -182,6 +182,40 @@ try {
   assert.match(await liveReview.innerText('#move-card-title'), /Nxb8.*Forced/)
   assert.equal(await liveReview.locator('.board-badge svg').count(), 1)
   console.log('Concurrent exploration during full-game analysis and Forced badge OK')
+
+  // Verify 5-theme persistence, zero-FOUC reload, and live sync between popup and review tab
+  const themePopup = await popup()
+  await themePopup.waitForSelector('#theme-select')
+  assert.equal(await themePopup.evaluate(() => document.documentElement.dataset.theme), 'studio-charcoal')
+  assert.equal(await tab.evaluate(() => document.documentElement.dataset.theme), 'studio-charcoal')
+  await tab.setViewportSize({ width: 1366, height: 768 })
+  await tab.click('#btn-flip')
+  await tab.click('.move-btn[data-ply="75"]')
+  await themePopup.selectOption('#theme-select', 'archival-linen')
+  await tab.waitForFunction(() => document.documentElement.dataset.theme === 'archival-linen')
+  assert.equal(await tab.locator('#theme-select').inputValue(), 'archival-linen')
+  await themePopup.screenshot({ path: 'test-output/menu-archival-linen.png' })
+  await tab.screenshot({ path: 'test-output/desktop-archival-linen.png' })
+  await tab.selectOption('#theme-select', 'slate-nordic')
+  await themePopup.waitForFunction(() => document.documentElement.dataset.theme === 'slate-nordic')
+  await tab.screenshot({ path: 'test-output/desktop-slate-nordic.png' })
+  await tab.selectOption('#theme-select', 'espresso-walnut')
+  await themePopup.waitForFunction(() => document.documentElement.dataset.theme === 'espresso-walnut')
+  await tab.screenshot({ path: 'test-output/desktop-espresso-walnut.png' })
+  await tab.selectOption('#theme-select', 'midnight-graphite')
+  await themePopup.waitForFunction(() => document.documentElement.dataset.theme === 'midnight-graphite')
+  await tab.screenshot({ path: 'test-output/desktop-midnight-graphite.png' })
+  // Check light theme variation mode legibility too
+  await tab.selectOption('#theme-select', 'archival-linen')
+  await tab.click('[data-square="h6"]')
+  await tab.click('[data-square="h5"]')
+  await tab.locator('.move-card--exploring .move-card-best').waitFor()
+  await tab.screenshot({ path: 'test-output/variation-archival-linen.png' })
+  // Verify persisted reload applies theme before paint
+  await tab.reload()
+  assert.equal(await tab.evaluate(() => document.documentElement.dataset.theme), 'archival-linen')
+  console.log('5-theme switching, persistence, reload and live sync OK')
+
   assert.deepEqual(errors, [])
   console.log('Review, navigation, chart, caching and paste OK')
 } finally {

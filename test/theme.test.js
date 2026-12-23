@@ -32,7 +32,14 @@ test('initTheme hydrates, persists on change, and live-syncs via chrome.storage.
   const origLocalStorage = globalThis.localStorage;
   const origChrome = globalThis.chrome;
 
-  const docEl = { dataset: { theme: DEFAULT_THEME } };
+  const docEl = {
+    dataset: { theme: DEFAULT_THEME },
+    classList: {
+      add() {},
+      remove() {},
+    },
+    offsetWidth: 0,
+  };
   const selectListeners = new Map();
   const selectEl = {
     value: DEFAULT_THEME,
