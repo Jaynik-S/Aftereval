@@ -14,6 +14,6 @@
     "js":["detect.js"]
   }],
   "content_security_policy": {
-    "extension_pages":"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.chess.com; object-src 'none'; base-uri 'none'"
+    "extension_pages":"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.chess.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
   }
 }

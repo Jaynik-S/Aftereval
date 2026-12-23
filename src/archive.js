@@ -286,6 +286,7 @@ export function createArchiveClient(options = {}) {
       }, timeoutMs);
 
       let response;
+      let data;
       try {
         response = await fetchImpl(url, {
           method: 'GET',
@@ -294,6 +295,7 @@ export function createArchiveClient(options = {}) {
           cache: 'no-store',
           credentials: 'omit',
         });
+        if (response.ok) data = await response.json();
       } catch (err) {
         if (timedOut || err?.name === 'AbortError') {
           throw new ArchiveError(
@@ -301,6 +303,9 @@ export function createArchiveClient(options = {}) {
             'Chess.com took too long to respond. Try refreshing or paste the PGN.',
             { cause: err }
           );
+        }
+        if (response) {
+          throw new ArchiveError('INVALID_RESPONSE', 'Chess.com returned invalid archive data.', { cause: err });
         }
         throw new ArchiveError(
           'NETWORK',
@@ -313,6 +318,13 @@ export function createArchiveClient(options = {}) {
 
       if (!response.ok) {
         const status = response.status;
+        if (status === 403) {
+          throw new ArchiveError(
+            'FORBIDDEN',
+            'Chess.com denied the archive request (403). Try again later, open Saved or paste a finished PGN.',
+            { status }
+          );
+        }
         if (status === 404) {
           const subject = username ? `player "${username}"` : 'archive';
           throw new ArchiveError(
@@ -342,17 +354,6 @@ export function createArchiveClient(options = {}) {
           'HTTP_ERROR',
           `Chess.com request failed (HTTP ${status}).`,
           { status }
-        );
-      }
-
-      let data;
-      try {
-        data = await response.json();
-      } catch (err) {
-        throw new ArchiveError(
-          'INVALID_RESPONSE',
-          'Chess.com returned invalid archive data.',
-          { cause: err }
         );
       }
 

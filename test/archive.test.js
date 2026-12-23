@@ -311,6 +311,12 @@ describe('createArchiveClient', () => {
     assert.equal(calls, 0);
   });
 
+  it('offers offline fallbacks when access to the archive is denied', async () => {
+    const client = createArchiveClient({ fetchImpl: async () => jsonResponse({}, { status: 403 }) });
+    await assert.rejects(() => client.fetchArchives('alice'),
+      err => err.code === 'FORBIDDEN' && /Saved.*PGN/.test(err.message));
+  });
+
   it('handles 404, 429 Retry-After cooldown, timeout, and malformed JSON cleanly', async () => {
     const notFoundClient = createArchiveClient({
       fetchImpl: async () => jsonResponse({}, { status: 404 }),

@@ -296,7 +296,7 @@ function createController() {
       els.statusBadge.className = 'pill pill--cached';
       els.statusText.textContent = 'Cached';
       els.progressTrack.hidden = true;
-    } else if (allDone) {
+    } else if (allDone && state.finished) {
       els.statusBadge.className = 'pill pill--done';
       els.statusText.textContent = 'Complete';
       els.progressTrack.hidden = true;
@@ -311,7 +311,7 @@ function createController() {
     } else {
       els.statusBadge.className = 'pill pill--analyzing';
       els.statusText.textContent =
-        scoresDone && !labelsDone ? 'Classifying…' : `${scoredCount} / ${totalPositions}`;
+        allDone ? 'Saving…' : `${scoredCount} / ${totalPositions}`;
       els.progressTrack.hidden = false;
     }
 

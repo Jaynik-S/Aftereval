@@ -36,7 +36,9 @@ try {
   await context.route('https://www.chess.com/**', route => route.fulfill({
     contentType: 'text/html', body: '<div class="game-over-modal-component" hidden>Game over</div>',
   }))
+  let offline = false
   await context.route('https://api.chess.com/**', route => {
+    if (offline) return route.abort('internetdisconnected')
     const json = route.request().url() === base + 'archives' ? { archives: [archive] } : { games: [game] }
     return route.fulfill({ json })
   })
@@ -74,6 +76,16 @@ try {
   console.log('81 plies including tab creation', Date.now() - start, 'ms', await status.textContent(), errors)
   assert.equal(await status.textContent(), 'Complete', await tab.locator('body').innerText())
   assert.equal(await badge(), '')
+  const cachedData = await sw.evaluate(async () => {
+    const data = await chrome.storage.local.get(null)
+    return Object.entries(data).find(([key]) => key.startsWith('review:'))?.[1]
+  })
+  assert.equal(cachedData.scores.length, 82)
+  assert.equal(cachedData.labels.length, 81)
+  for (const entry of cachedData.scores) {
+    assert.ok(Number.isFinite(entry.cp))
+    assert.match(entry.best, /^[a-h][1-8][a-h][1-8][qrbn]?$/)
+  }
   assert.equal(await tab.locator('.move-btn').count(), 81)
   assert.equal(await tab.locator('.move-badge-slot:empty').count(), 0)
   await tab.keyboard.press('ArrowRight')
@@ -103,8 +115,10 @@ try {
   await tab.screenshot({ path: 'test-output/mobile.png', fullPage: true })
   assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   assert.equal(workers, 1)
+  offline = true
   await context.setOffline(true)
   const saved = await popup()
+  await saved.getByText('Couldn’t load recent games', { exact: true }).waitFor()
   await saved.click('#tab-saved')
   const cachedTab = context.waitForEvent('page')
   const reopen = Date.now()
@@ -113,6 +127,7 @@ try {
   await cached.getByText('Cached', {exact:true}).waitFor()
   console.log('Cached reopen', Date.now() - reopen, 'ms')
   assert.equal(workers, 1)
+  offline = false
   await context.setOffline(false)
   await site.evaluate(() => document.querySelector('div').hidden = true)
   await pause(350)
@@ -121,7 +136,8 @@ try {
     document.querySelector('div').hidden = false
   })
   for (let i = 0; i < 30 && !await badge(); i++) await pause(100)
-  console.log('Background tab', await sw.evaluate(() => chrome.storage.local.get('pending')))
+  assert.equal(await sw.evaluate(async () => (await chrome.storage.local.get('pending')).pending?.url),
+    'https://www.chess.com/game/live/987654')
   assert.equal(await badge(), '✓')
   assert.equal(await popupCount(), 0)
   const paste = await popup()
