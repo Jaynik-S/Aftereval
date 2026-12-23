@@ -15,7 +15,9 @@ async function handle(message, sender) {
       if (!/^[a-f0-9]{64}$/.test(message.id)) throw Error('Invalid review ID')
       await chrome.tabs.create({ url: chrome.runtime.getURL('review.html#' + message.id) })
     } else if (message.type !== 'dismiss') return
-    if (message.key && (await local.get('pending')).pending?.key === message.key) {
+    /** @type {{ pending?: {key: string} }} */
+    const { pending } = await local.get('pending')
+    if (message.key && pending?.key === message.key) {
       await local.remove('pending')
       await badge(false)
     }
@@ -29,6 +31,7 @@ async function handle(message, sender) {
   if (!['https://www.chess.com', 'https://chess.com'].includes(origin)) return
   const url = origin + pathname
   const at = Date.now()
+  /** @type {{ lastFinish?: {url: string, at: number} }} */
   const { lastFinish } = await local.get('lastFinish')
   const numbered = /\/(?:live|daily|game)\/\d+\/?$/.test(pathname)
   if (lastFinish?.url === url && at - lastFinish.at < (numbered ? 86400000 : 3000)) return

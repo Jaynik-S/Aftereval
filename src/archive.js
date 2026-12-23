@@ -250,13 +250,14 @@ function gameKey(game) {
 }
 
 export function createArchiveClient(options = {}) {
-  const fetchImpl = options.fetchImpl ?? ((...args) => globalThis.fetch(...args));
+  const fetchImpl = options.fetchImpl ?? ((url, init) => globalThis.fetch(url, init));
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const now = options.now ?? (() => Date.now());
 
   let queue = Promise.resolve();
   let retryNotBefore = 0;
 
+  /** @template T @param {() => Promise<T>} task */
   function serialize(task) {
     const next = queue.then(task, task);
     queue = next.then(
@@ -266,7 +267,7 @@ export function createArchiveClient(options = {}) {
     return next;
   }
 
-  async function requestJson(url, { username } = {}) {
+  async function requestJson(url, { username }) {
     return serialize(async () => {
       const remainingCooldown = retryNotBefore - now();
       if (remainingCooldown > 0) {

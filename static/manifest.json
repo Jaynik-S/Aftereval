@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Replay • Chess Review",
   "description": "Review finished Chess.com games locally with Stockfish.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minimum_chrome_version": "127",
   "icons": {"16":"icon16.png","32":"icon32.png","48":"icon48.png","128":"icon128.png"},
   "action": {"default_title":"Replay • Review a finished game","default_popup":"popup.html"},

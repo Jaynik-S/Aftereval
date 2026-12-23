@@ -14,13 +14,13 @@ const archiveClient = createArchiveClient();
 
 const el = {
   pasteToggle: document.getElementById('paste-toggle'),
-  refreshBtn: document.getElementById('refresh-btn'),
+  refreshBtn: /** @type {HTMLButtonElement} */ (document.getElementById('refresh-btn')),
   settingsToggle: document.getElementById('settings-toggle'),
   statusBanner: document.getElementById('status-banner'),
   settingsPanel: document.getElementById('settings-panel'),
   usernameForm: document.getElementById('username-form'),
-  usernameInput: document.getElementById('username-input'),
-  usernameSave: document.getElementById('username-save'),
+  usernameInput: /** @type {HTMLInputElement} */ (document.getElementById('username-input')),
+  usernameSave: /** @type {HTMLButtonElement} */ (document.getElementById('username-save')),
   usernameError: document.getElementById('username-error'),
   pendingSection: document.getElementById('pending-section'),
   pendingLabel: document.getElementById('pending-label'),
@@ -29,12 +29,12 @@ const el = {
   pendingActions: document.getElementById('pending-actions'),
   pendingError: document.getElementById('pending-error'),
   pgnPanel: document.getElementById('pgn-panel'),
-  pgnForm: document.getElementById('pgn-form'),
+  pgnForm: /** @type {HTMLFormElement} */ (document.getElementById('pgn-form')),
   pgnPendingNote: document.getElementById('pgn-pending-note'),
-  pgnInput: document.getElementById('pgn-input'),
+  pgnInput: /** @type {HTMLTextAreaElement} */ (document.getElementById('pgn-input')),
   pgnError: document.getElementById('pgn-error'),
   pgnCancel: document.getElementById('pgn-cancel'),
-  pgnSubmit: document.getElementById('pgn-submit'),
+  pgnSubmit: /** @type {HTMLButtonElement} */ (document.getElementById('pgn-submit')),
   tabRecent: document.getElementById('tab-recent'),
   tabSaved: document.getElementById('tab-saved'),
   recentCount: document.getElementById('recent-count'),
@@ -227,7 +227,7 @@ function friendlyErrorMessage(err, fallback) {
 
 async function readStorage() {
   const { username = '', pending } = await chrome.storage.local.get(['username', 'pending']);
-  return { username, pending: getPendingInfo(pending) };
+  return { username: typeof username === 'string' ? username : '', pending: getPendingInfo(pending) };
 }
 
 async function handleOpenSaved(id, { pendingToMark = null, errorTarget = null } = {}) {
