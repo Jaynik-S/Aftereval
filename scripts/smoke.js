@@ -63,6 +63,12 @@ try {
     return page
   }
   const menu = await popup()
+  // Verify Chrome extension popup intrinsic width isn't clamped by a narrow initial viewport (e.g. 100vw trap)
+  await menu.setViewportSize({ width: 50, height: 600 })
+  assert.equal(await menu.evaluate(() => document.querySelector('.app').getBoundingClientRect().width), 400)
+  await menu.setViewportSize({ width: 400, height: 600 })
+  assert.ok(await menu.evaluate(() => document.querySelector('.header').scrollWidth <= 400))
+  await menu.screenshot({ path: 'test-output/menu-initial.png' })
   await menu.fill('#username-input', 'Fischer')
   await menu.click('#username-save')
   await menu.getByRole('button', {name:'Analyze', exact:true}).waitFor()
