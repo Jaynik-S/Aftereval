@@ -101,7 +101,7 @@ export function createEvalGraph(container, { onSelectPly }) {
 
   const svg = svgEl('svg', { class: 'graph-svg', preserveAspectRatio: 'none' });
   const midline = svgEl('line', {
-    stroke: 'rgba(236, 234, 227, 0.16)',
+    stroke: 'var(--graph-midline)',
     'stroke-width': 1,
     'stroke-dasharray': '3 3',
   });
@@ -111,20 +111,20 @@ export function createEvalGraph(container, { onSelectPly }) {
   const markersGroup = svgEl('g');
 
   const hoverLine = svgEl('line', {
-    stroke: 'rgba(236, 234, 227, 0.35)',
+    stroke: 'var(--graph-hover)',
     'stroke-width': 1,
     visibility: 'hidden',
   });
 
   const cursorLine = svgEl('line', {
-    stroke: '#81b64c',
+    stroke: 'var(--graph-cursor)',
     'stroke-width': 1.5,
     visibility: 'hidden',
   });
   const cursorDot = svgEl('circle', {
     r: 4,
-    fill: '#81b64c',
-    stroke: '#191815',
+    fill: 'var(--graph-cursor)',
+    stroke: 'var(--graph-cursor-stroke)',
     'stroke-width': 1.5,
     visibility: 'hidden',
   });
@@ -285,10 +285,10 @@ export function createEvalGraph(container, { onSelectPly }) {
         if (seg.length >= 2) {
           const { white, black } = buildSplitAreaPaths(seg, midY);
           whiteAreasGroup.appendChild(
-            svgEl('path', { d: white, fill: 'rgba(236, 234, 226, 0.25)' })
+            svgEl('path', { d: white, fill: 'var(--graph-white-area)' })
           );
           blackAreasGroup.appendChild(
-            svgEl('path', { d: black, fill: 'rgba(0, 0, 0, 0.34)' })
+            svgEl('path', { d: black, fill: 'var(--graph-black-area)' })
           );
 
           const lineD = seg
@@ -298,7 +298,7 @@ export function createEvalGraph(container, { onSelectPly }) {
             svgEl('path', {
               d: lineD,
               fill: 'none',
-              stroke: '#eceae2',
+              stroke: 'var(--graph-line)',
               'stroke-width': 1.6,
               'stroke-linejoin': 'round',
               'stroke-linecap': 'round',
@@ -311,7 +311,7 @@ export function createEvalGraph(container, { onSelectPly }) {
               cx: pt.x.toFixed(1),
               cy: pt.y.toFixed(1),
               r: 2.5,
-              fill: '#eceae2',
+              fill: 'var(--graph-line)',
             })
           );
         }

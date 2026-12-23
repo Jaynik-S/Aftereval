@@ -12,6 +12,7 @@ import {
 import { createEvalGraph } from './graph.js';
 import { createVariationStore } from './variation.js';
 import { createVariationScheduler } from './variation-engine.js';
+import { initTheme } from './theme.js';
 
 const RESULT_LABELS = {
   '1-0': '1-0',
@@ -92,6 +93,7 @@ function createController() {
     resultBadge: document.getElementById('result-badge'),
     statusBadge: document.getElementById('status-badge'),
     statusText: document.getElementById('status-text'),
+    themeSelect: /** @type {HTMLSelectElement | null} */ (document.getElementById('theme-select')),
     progressTrack: document.getElementById('progress-track'),
     progressFill: document.getElementById('progress-fill'),
     inlineError: document.getElementById('inline-error'),
@@ -123,6 +125,7 @@ function createController() {
     btnFlip: /** @type {HTMLButtonElement} */ (document.getElementById('btn-flip')),
   };
 
+  const themeController = initTheme(els.themeSelect);
   const variationScheduler = createVariationScheduler({ createEngine });
 
   const board = createBoard(els.boardContainer, {
@@ -987,6 +990,7 @@ function createController() {
   els.btnVarNextSib.addEventListener('click', () => stepSibling(1));
 
   window.addEventListener('pagehide', () => {
+    themeController.destroy();
     variationScheduler.dispose();
   });
 

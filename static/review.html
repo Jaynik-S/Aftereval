@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="studio-charcoal">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Game Review</title>
+  <title>Aftereval — Game Review</title>
+  <script src="theme-init.js"></script>
+  <link rel="stylesheet" href="themes.css">
   <link rel="stylesheet" href="review.css">
   <script src="review.js" defer></script>
 </head>
@@ -62,8 +64,23 @@
     <aside class="dock" aria-label="Analysis panel">
       <header class="dock-header">
         <div class="dock-title-row">
-          <h1 class="dock-title">Game Review</h1>
+          <div class="dock-brand">
+            <svg class="brand-mark" width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <rect class="brand-mark-bg" width="64" height="64" rx="14"></rect>
+              <rect class="brand-mark-stroke" x="1" y="1" width="62" height="62" rx="13" fill="none" stroke-width="2"></rect>
+              <rect class="brand-mark-bar" x="16" y="11" width="19" height="42" rx="4"></rect>
+              <path class="brand-mark-white" d="M17 25 H34 V49 C34 50.66 32.66 52 31 52 H20 C18.34 52 17 50.66 17 49 Z"></path>
+              <path class="brand-mark-pointer" d="M39 25 L50 18.5 V31.5 Z"></path>
+            </svg>
+            <h1 class="dock-title">Aftereval</h1>
+          </div>
           <div class="dock-badges">
+            <span class="theme-select-wrap">
+              <select id="theme-select" class="theme-select" aria-label="Theme" title="Theme"></select>
+              <svg class="theme-select-chevron" width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+            </span>
             <span id="result-badge" class="pill pill--neutral" hidden></span>
             <span id="status-badge" class="pill pill--analyzing">
               <span class="status-dot" aria-hidden="true"></span>

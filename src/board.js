@@ -9,17 +9,17 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
  * Metadata and icon builder for move classification labels.
  */
 export const LABEL_META = {
-  Brilliant: { color: '#1bada6', text: '!!', kind: 'text' },
-  Great: { color: '#5c8bb0', text: '!', kind: 'text' },
-  Forced: { color: '#747e96', kind: 'forced' },
-  Best: { color: '#81b64c', kind: 'star' },
-  Excellent: { color: '#96bc4b', kind: 'thumb' },
-  Good: { color: '#6f9550', kind: 'check' },
-  Book: { color: '#b08968', kind: 'book' },
-  Inaccuracy: { color: '#f0b940', text: '?!', kind: 'text', darkText: true },
-  Mistake: { color: '#e58f2a', text: '?', kind: 'text' },
-  Miss: { color: '#eb6a5e', kind: 'miss' },
-  Blunder: { color: '#ca3431', text: '??', kind: 'text' },
+  Brilliant: { color: 'var(--cls-brilliant, #1bada6)', text: '!!', kind: 'text' },
+  Great: { color: 'var(--cls-great, #5c8bb0)', text: '!', kind: 'text' },
+  Forced: { color: 'var(--cls-forced, #747e96)', kind: 'forced' },
+  Best: { color: 'var(--cls-best, #6db357)', kind: 'star' },
+  Excellent: { color: 'var(--cls-excellent, #85ba52)', kind: 'thumb' },
+  Good: { color: 'var(--cls-good, #668e55)', kind: 'check' },
+  Book: { color: 'var(--cls-book, #b08968)', kind: 'book' },
+  Inaccuracy: { color: 'var(--cls-inaccuracy, #f0b940)', text: '?!', kind: 'text', darkText: true },
+  Mistake: { color: 'var(--cls-mistake, #e58f2a)', text: '?', kind: 'text' },
+  Miss: { color: 'var(--cls-miss, #eb6a5e)', kind: 'miss' },
+  Blunder: { color: 'var(--cls-blunder, #ca3431)', text: '??', kind: 'text' },
 };
 
 function svgEl(tag, attrs = {}) {
