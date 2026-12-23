@@ -129,10 +129,9 @@
   --cls-blunder: #ca3431;
 }
 
-/* 2. Archival Linen (Warm daylight paper, serif wordmark) */
+/* 2. Archival Linen (Warm daylight paper) */
 :root[data-theme="archival-linen"] {
   color-scheme: light;
-  --font-brand: var(--font-serif);
 
   --bg-canvas: #f4f2ec;
   --bg-surface: #fbfaf7;
@@ -362,10 +361,9 @@
   --cls-blunder: #c02e2b;
 }
 
-/* 4. Espresso & Walnut (Warm espresso dark, serif wordmark) */
+/* 4. Espresso & Walnut (Warm espresso dark) */
 :root[data-theme="espresso-walnut"] {
   color-scheme: dark;
-  --font-brand: var(--font-serif);
 
   --bg-canvas: #161311;
   --bg-surface: #1f1b18;
@@ -596,30 +594,31 @@
   --cls-blunder: #d03e44;
 }
 
-/* Shared Evalbar Brand Mark */
+/* Shared Advantage Pawn (Emerald Canopy) Brand Mark & Dual-Weight Wordmark */
 .brand-mark {
   display: block;
   flex-shrink: 0;
 }
 
-.brand-mark-bg {
-  fill: var(--brand-mark-bg);
+.brand-mark-top {
+  fill: #3e7d4a;
 }
 
-.brand-mark-stroke {
-  stroke: var(--brand-mark-stroke);
+.brand-mark-bottom {
+  fill: #f6f4ec;
 }
 
-.brand-mark-bar {
-  fill: var(--brand-mark-bar);
-}
-
-.brand-mark-white {
-  fill: var(--brand-mark-white);
+.brand-mark-outline {
+  stroke: #18271b;
 }
 
 .brand-mark-pointer {
-  fill: var(--accent);
+  fill: #7be067;
+}
+
+.brand-name-light {
+  font-weight: 400;
+  opacity: 0.78;
 }
 
 .theme-switching,

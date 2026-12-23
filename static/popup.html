@@ -14,13 +14,21 @@
       <header class="header">
         <div class="brand">
           <svg class="brand-mark" width="22" height="22" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-            <rect class="brand-mark-bg" width="64" height="64" rx="14"></rect>
-            <rect class="brand-mark-stroke" x="1" y="1" width="62" height="62" rx="13" fill="none" stroke-width="2"></rect>
-            <rect class="brand-mark-bar" x="16" y="11" width="19" height="42" rx="4"></rect>
-            <path class="brand-mark-white" d="M17 25 H34 V49 C34 50.66 32.66 52 31 52 H20 C18.34 52 17 50.66 17 49 Z"></path>
-            <path class="brand-mark-pointer" d="M39 25 L50 18.5 V31.5 Z"></path>
+            <defs>
+              <clipPath id="popup-brand-pawn">
+                <path d="M25.5 6 A10.2 10.2 0 1 1 25.49 6 Z M15.5 26.5 H35.5 V31.5 H32 C33 39 36.5 45.5 41 50 V57.5 H10 V50 C14.5 45.5 18 39 19 31.5 H15.5 Z"></path>
+              </clipPath>
+            </defs>
+            <g clip-path="url(#popup-brand-pawn)">
+              <rect class="brand-mark-top" x="6" y="4" width="38" height="27.5"></rect>
+              <rect class="brand-mark-bottom" x="6" y="31.5" width="38" height="28"></rect>
+              <line class="brand-mark-outline" x1="6" y1="31.5" x2="44" y2="31.5" stroke-width="2.2"></line>
+            </g>
+            <circle class="brand-mark-outline" cx="25.5" cy="16.2" r="10.2" fill="none" stroke-width="2.4"></circle>
+            <path class="brand-mark-outline" d="M15.5 26.5 H35.5 V31.5 H32 C33 39 36.5 45.5 41 50 V57.5 H10 V50 C14.5 45.5 18 39 19 31.5 H15.5 Z" fill="none" stroke-width="2.4" stroke-linejoin="round"></path>
+            <path class="brand-mark-pointer brand-mark-outline" d="M43 31.5 L58.5 22 V41 Z" stroke-width="1.8" stroke-linejoin="round"></path>
           </svg>
-          <h1 class="brand-name">Aftereval</h1>
+          <h1 class="brand-name">After<span class="brand-name-light">eval</span></h1>
         </div>
         <div class="header-actions">
           <button
