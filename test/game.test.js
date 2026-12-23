@@ -39,3 +39,24 @@ test('book ends when the line diverges, large losses and misses respect mover co
   scores[5].cp = 500
   assert.equal(classify(game,scores,4,3), 'Brilliant')
 })
+
+test('score-loss bands and an only move yield distinct classifications', () => {
+  const game = parseGame('1. e4 1-0')
+  const label = (cp, best, second) => classify(game, [{cp: 0, best, second}, {cp}], 0, 0)
+  assert.equal(label(0, 'e2e4', -300), 'Great')
+  assert.equal(label(0, 'e2e4', -25), 'Best')
+  assert.equal(label(-5), 'Excellent')
+  assert.equal(label(-40), 'Good')
+  assert.equal(label(-90), 'Inaccuracy')
+  assert.equal(label(-180), 'Mistake')
+  assert.equal(label(-400), 'Blunder')
+})
+
+test('promotion changes material without inventing a pawn capture', async () => {
+  const { computeMaterial } = await import('../src/board.js')
+  const game = parseGame('1. a4 h5 2. a5 h4 3. a6 h3 4. axb7 hxg2 5. bxa8=Q 1-0')
+  const material = computeMaterial(game.moves, game.moves.length)
+  assert.equal(material.whiteAdvantage, 13)
+  assert.deepEqual(material.capturedByBlack, [{code:'wP',count:1}])
+  assert.deepEqual(material.capturedByWhite, [{code:'bP',count:1},{code:'bR',count:1}])
+})

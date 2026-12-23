@@ -1,0 +1,149 @@
+import { chromium } from 'playwright'
+import { resolve } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { setTimeout as pause } from 'node:timers/promises'
+
+const dist = resolve('dist')
+const pgn = await readFile('test/sample.pgn', 'utf8')
+const context = await chromium.launchPersistentContext('', {
+  channel: 'chromium', headless: true,
+  args: ['--disable-extensions-except=' + dist, '--load-extension=' + dist],
+  viewport: { width: 1366, height: 768 },
+})
+context.setDefaultTimeout(10000)
+const errors = []
+let workers = 0
+context.on('page', page => {
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()) })
+  page.on('worker', worker => {
+    assert.match(page.url(), /^chrome-extension:.*review\.html/)
+    assert.match(worker.url(), /stockfish\.js/)
+    workers++
+  })
+})
+
+try {
+  const sw = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker')
+  const root = sw.url().replace('background.js', '')
+  const url = 'https://www.chess.com/game/live/123456'
+  const base = 'https://api.chess.com/pub/player/fischer/games/'
+  const archive = base + '2026/12'
+  const game = { url, rules: 'chess', pgn, end_time: 1798000000, time_class: 'rapid',
+    white: { username: 'Fischer', rating: 2785, result: 'win' },
+    black: { username: 'Spassky', rating: 2660, result: 'resigned' } }
+  await context.route('https://www.chess.com/**', route => route.fulfill({
+    contentType: 'text/html', body: '<div class="game-over-modal-component" hidden>Game over</div>',
+  }))
+  await context.route('https://api.chess.com/**', route => {
+    const json = route.request().url() === base + 'archives' ? { archives: [archive] } : { games: [game] }
+    return route.fulfill({ json })
+  })
+  const site = context.pages()[0]
+  await site.goto(url)
+  await pause(400)
+  const badge = () => sw.evaluate(() => chrome.action.getBadgeText({}))
+  assert.equal(await badge(), '')
+  await site.evaluate(() => document.querySelector('div').hidden = false)
+  const popupCount = () => sw.evaluate(async () =>
+    (await chrome.runtime.getContexts({contextTypes: ['POPUP']})).length)
+  for (let i = 0; i < 40 && !await popupCount(); i++) await pause(100)
+  assert.equal(await popupCount(), 1)
+  assert.equal(await badge(), '✓')
+  assert.equal(workers, 0)
+  console.log('Game-end signal, auto-opened Chrome popup and badge OK')
+  async function popup() {
+    const page = await context.newPage()
+    await page.setViewportSize({ width: 380, height: 600 })
+    await page.goto(root + 'popup.html')
+    return page
+  }
+  const menu = await popup()
+  await menu.fill('#username-input', 'Fischer')
+  await menu.click('#username-save')
+  await menu.getByRole('button', {name:'Analyze', exact:true}).waitFor()
+  await menu.screenshot({ path: 'test-output/menu.png' })
+  const start = Date.now()
+  const newTab = context.waitForEvent('page')
+  await menu.getByRole('button', { name: 'Analyze', exact: true }).first().click()
+  const tab = await newTab
+  const status = tab.locator('#status-text')
+  await tab.waitForFunction(() => ['Complete','Cached'].includes(document.querySelector('#status-text')?.textContent)
+    || document.querySelector('#inline-error:not([hidden]),#error-view:not([hidden])'), null, {timeout: 20000})
+  console.log('81 plies including tab creation', Date.now() - start, 'ms', await status.textContent(), errors)
+  assert.equal(await status.textContent(), 'Complete', await tab.locator('body').innerText())
+  assert.equal(await badge(), '')
+  assert.equal(await tab.locator('.move-btn').count(), 81)
+  assert.equal(await tab.locator('.move-badge-slot:empty').count(), 0)
+  await tab.keyboard.press('ArrowRight')
+  const ply = () => tab.locator('[aria-current="step"]').getAttribute('data-ply')
+  assert.equal(await ply(), '1')
+  await tab.click('#btn-next')
+  assert.equal(await ply(), '2')
+  await tab.click('.move-btn[data-ply="75"]')
+  assert.equal(await ply(), '75')
+  assert.ok(await tab.locator('.best-arrow-path').getAttribute('d'))
+  assert.equal(await tab.locator('.board-badge').count(), 1)
+  await tab.screenshot({ path: 'test-output/desktop.png' })
+  const top = () => tab.locator('#player-top').innerText()
+  const player = await top()
+  await tab.click('#btn-flip')
+  assert.notEqual(await top(), player)
+  const graph = await tab.locator('#graph-container').boundingBox()
+  await tab.mouse.click(graph.x + graph.width / 2, graph.y + graph.height / 2)
+  assert.ok(Math.abs(Number(await ply()) - 40) < 3)
+  await tab.mouse.move(graph.x + graph.width / 2, graph.y + graph.height / 2)
+  await tab.mouse.down()
+  await tab.mouse.move(graph.x + graph.width * .8, graph.y + graph.height / 2, {steps:3})
+  await tab.mouse.up()
+  assert.ok(Number(await ply()) > 60)
+  await tab.setViewportSize({ width: 390, height: 844 })
+  await pause(200)
+  await tab.screenshot({ path: 'test-output/mobile.png', fullPage: true })
+  assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  assert.equal(workers, 1)
+  await context.setOffline(true)
+  const saved = await popup()
+  await saved.click('#tab-saved')
+  const cachedTab = context.waitForEvent('page')
+  const reopen = Date.now()
+  await saved.click('#saved-content .game-row')
+  const cached = await cachedTab
+  await cached.getByText('Cached', {exact:true}).waitFor()
+  console.log('Cached reopen', Date.now() - reopen, 'ms')
+  assert.equal(workers, 1)
+  await context.setOffline(false)
+  await site.evaluate(() => document.querySelector('div').hidden = true)
+  await pause(350)
+  await site.evaluate(() => {
+    history.pushState({}, '', '/game/live/987654')
+    document.querySelector('div').hidden = false
+  })
+  for (let i = 0; i < 30 && !await badge(); i++) await pause(100)
+  console.log('Background tab', await sw.evaluate(() => chrome.storage.local.get('pending')))
+  assert.equal(await badge(), '✓')
+  assert.equal(await popupCount(), 0)
+  const paste = await popup()
+  await paste.getByRole('button', {name:'Check again'}).waitFor()
+  assert.equal(await paste.getByRole('button', {name:'Analyze', exact:true}).count(), 0)
+  await paste.getByText('Dismiss', {exact:true}).click()
+  await paste.locator('#pending-section').waitFor({state:'hidden'})
+  assert.equal(await badge(), '')
+  await paste.click('#paste-toggle')
+  await paste.fill('#pgn-input', '1. e4 e5 *')
+  await paste.click('#pgn-submit')
+  await paste.waitForSelector('#pgn-error')
+  assert.equal(workers, 1)
+  await paste.fill('#pgn-input', '1. f3 e5 2. g4 Qh4# 0-1')
+  const pasted = context.waitForEvent('page')
+  await paste.click('#pgn-submit')
+  const short = await pasted
+  await short.getByText('Complete', {exact:true}).waitFor()
+  await short.keyboard.press('End')
+  assert.equal(await short.locator('#move-card-eval').innerText(), '0-1')
+  assert.deepEqual(errors, [])
+  console.log('Review, navigation, chart, caching and paste OK')
+} finally {
+  await context.close()
+}

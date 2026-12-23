@@ -43,7 +43,7 @@ export async function analyze(game, update) {
       const turn = i % 2 ? 'b' : 'w'
       const lines = []
       send(position)
-      const result = await request('go nodes 18000 movetime 65', 'bestmove', line => {
+      const result = await request('go nodes 18000 movetime 38', 'bestmove', line => {
         const score = parseScore(line, turn)
         const index = Number(line.match(/multipv (\d+)/)?.[1] || 1)
         if (score) lines[index - 1] = score
