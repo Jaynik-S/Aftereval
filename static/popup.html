@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Replay</title>
+    <link rel="stylesheet" href="popup.css">
+    <script src="popup.js" defer></script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="brand">
+          <svg class="brand-mark" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect width="20" height="20" rx="5" fill="#1e2a21"></rect>
+            <path d="M7.25 5.75L14 10L7.25 14.25V5.75Z" fill="#53b86a"></path>
+          </svg>
+          <h1 class="brand-name">Replay</h1>
+        </div>
+        <div class="header-actions">
+          <button
+            id="paste-toggle"
+            class="btn btn-ghost btn-compact"
+            type="button"
+            aria-expanded="false"
+            aria-controls="pgn-panel"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M5.5 3.5H4a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+              <rect x="5.5" y="2" width="5" height="2.75" rx="0.75" stroke="currentColor" stroke-width="1.4"></rect>
+            </svg>
+            <span>Paste PGN</span>
+          </button>
+          <button
+            id="refresh-btn"
+            class="icon-btn"
+            type="button"
+            aria-label="Refresh games"
+            title="Refresh games"
+          >
+            <svg class="icon-refresh" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.28" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+              <path d="M13.25 2.75v2.75H10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
+          <button
+            id="settings-toggle"
+            class="icon-btn"
+            type="button"
+            aria-label="Chess.com username settings"
+            title="Chess.com username"
+            aria-expanded="false"
+            aria-controls="settings-panel"
+          >
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="5.5" r="2.5" stroke="currentColor" stroke-width="1.4"></circle>
+              <path d="M3.25 13c.6-2.1 2.4-3.5 4.75-3.5s4.15 1.4 4.75 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden></div>
+
+      <section id="settings-panel" class="panel" aria-label="Chess.com username" hidden>
+        <form id="username-form" class="username-form" novalidate>
+          <label class="field-label" for="username-input">Chess.com username</label>
+          <div class="input-row">
+            <input
+              id="username-input"
+              class="text-input"
+              type="text"
+              name="username"
+              placeholder="e.g. hikaru"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+            >
+            <button id="username-save" class="btn btn-primary btn-compact" type="submit">Save</button>
+          </div>
+          <p id="username-error" class="field-error" role="alert" hidden></p>
+          <p class="field-hint">Fetches only your public completed standard games from api.chess.com.</p>
+        </form>
+      </section>
+
+      <section id="pending-section" class="pending-card" aria-label="Detected finished game" hidden>
+        <div class="pending-head">
+          <span class="pending-badge">
+            <span class="pending-dot" aria-hidden="true"></span>
+            <span id="pending-label">Finished game detected</span>
+          </span>
+          <span id="pending-id" class="pending-id"></span>
+        </div>
+        <div id="pending-body" class="pending-body"></div>
+        <div id="pending-actions" class="pending-actions"></div>
+        <p id="pending-error" class="field-error" role="alert" hidden></p>
+      </section>
+
+      <section id="pgn-panel" class="panel pgn-panel" aria-label="Paste PGN" hidden>
+        <form id="pgn-form" novalidate>
+          <div class="pgn-header">
+            <label class="field-label" for="pgn-input">Paste finished PGN</label>
+            <span id="pgn-pending-note" class="pgn-note" hidden></span>
+          </div>
+          <p class="field-hint">Quick fallback for just-finished, private, or bot games.</p>
+          <textarea
+            id="pgn-input"
+            class="pgn-textarea"
+            rows="4"
+            placeholder='[Event "Live Chess"]&#10;[White "Alice"]&#10;[Black "Bob"]&#10;1. f3 e5 2. g4 Qh4# 0-1'
+            spellcheck="false"
+          ></textarea>
+          <p id="pgn-error" class="field-error" role="alert" hidden></p>
+          <div class="pgn-actions">
+            <button id="pgn-cancel" class="btn btn-ghost btn-compact" type="button">Cancel</button>
+            <button id="pgn-submit" class="btn btn-primary btn-compact" type="submit">Analyze PGN</button>
+          </div>
+        </form>
+      </section>
+
+      <main class="main">
+        <div class="tabs" role="tablist" aria-label="Game lists">
+          <button
+            id="tab-recent"
+            class="tab"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-recent"
+          >
+            <span>Recent</span>
+            <span id="recent-count" class="tab-count" hidden>0</span>
+          </button>
+          <button
+            id="tab-saved"
+            class="tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-saved"
+            tabindex="-1"
+          >
+            <span>Saved</span>
+            <span id="saved-count" class="tab-count" hidden>0</span>
+          </button>
+        </div>
+
+        <div class="tab-panels">
+          <div id="panel-recent" class="tab-panel" role="tabpanel" aria-labelledby="tab-recent">
+            <div id="recent-content" class="list-container"></div>
+          </div>
+          <div id="panel-saved" class="tab-panel" role="tabpanel" aria-labelledby="tab-saved" hidden>
+            <div id="saved-content" class="list-container"></div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

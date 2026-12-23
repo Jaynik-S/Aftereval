@@ -10,15 +10,22 @@ chrome.runtime.onInstalled.addListener(initialize)
 chrome.runtime.onStartup.addListener(initialize)
 
 async function handle(message, sender) {
-  if (message.type === 'reviewed' && sender.url === chrome.runtime.getURL('popup.html')) {
-    if ((await local.get('pending')).pending?.key === message.key) {
+  if (sender.url === chrome.runtime.getURL('popup.html')) {
+    if (message.type === 'open') {
+      if (!/^[a-f0-9]{64}$/.test(message.id)) throw Error('Invalid review ID')
+      await chrome.tabs.create({ url: chrome.runtime.getURL('review.html#' + message.id) })
+    } else if (message.type !== 'dismiss') return
+    if (message.key && (await local.get('pending')).pending?.key === message.key) {
       await local.remove('pending')
       await badge(false)
     }
     return
   }
   if (message.type !== 'finished' || !sender.tab || sender.frameId !== 0) return
-  const { origin, pathname } = new URL(sender.url)
+  // In-page navigation may leave sender.url pointing at the original document.
+  const { origin } = new URL(sender.url)
+  const { pathname } = message
+  if (typeof pathname !== 'string' || !/^\/(game|live|play|daily|computer)(?:\/|$)/.test(pathname)) return
   if (!['https://www.chess.com', 'https://chess.com'].includes(origin)) return
   const url = origin + pathname
   const at = Date.now()
@@ -39,7 +46,8 @@ async function handle(message, sender) {
 
 let queue = Promise.resolve()
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  queue = queue.then(() => handle(message, sender)).catch(console.error)
-  queue.then(() => respond(true))
+  const task = queue.then(() => handle(message, sender))
+  queue = task.catch(console.error)
+  task.then(() => respond(true), () => respond(false))
   return true
 })
