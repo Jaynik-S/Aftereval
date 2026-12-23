@@ -6,10 +6,14 @@ const session = chrome.storage.session
 const prefix = 'review:'
 const limit = 100
 
+/** @typedef {{ id: string, savedAt: number, url?: string }} ReviewInfo */
+/** @typedef {{ pgn: string, url: string, scores?: object[], labels?: string[], classificationVersion?: number }} ReviewRecord */
+
 export async function savedReviews() {
   const all = local.getKeys ? await local.getKeys() : Object.keys(await local.get(null))
   const keys = all.filter(key => key.startsWith('info:'))
-  return Object.values(await local.get(keys)).sort((a, b) => b.savedAt - a.savedAt)
+  const entries = /** @type {Record<string, ReviewInfo>} */ (await local.get(keys))
+  return Object.values(entries).sort((a, b) => b.savedAt - a.savedAt)
 }
 
 export async function getReview(id) {
@@ -17,15 +21,25 @@ export async function getReview(id) {
   const key = prefix + id
   const record = (await local.get(key))[key] || (await session.get(key))[key]
   if (!record) throw Error('This review has expired. Open the game again from the toolbar.')
-  return record
+  return /** @type {ReviewRecord} */ (record)
 }
 
-export async function saveReview(id, record, game) {
+export async function saveReview(id, record, game, { preserveMetadata = false } = {}) {
   const { white, black, result } = game
-  const info = { id, white, black, result, savedAt: Date.now(), url: record.url }
+  const infoKey = 'info:' + id
+  const existingInfo = preserveMetadata ? /** @type {ReviewInfo} */ ((await local.get(infoKey))[infoKey]) : null
+  const info = {
+    ...existingInfo,
+    id,
+    white,
+    black,
+    result,
+    savedAt: existingInfo?.savedAt ?? Date.now(),
+    url: record.url ?? existingInfo?.url,
+  }
   const old = (await savedReviews()).filter(item => item.id !== id).slice(limit - 1)
   if (old.length) await local.remove(old.flatMap(item => ['info:' + item.id, prefix + item.id]))
-  await local.set({ ['info:' + id]: info, [prefix + id]: record })
+  await local.set({ [infoKey]: info, [prefix + id]: record })
   await session.remove(prefix + id)
 }
 

@@ -59,7 +59,11 @@ test('does not give an unscored final move the score of a different candidate', 
   await Promise.resolve()
   worker.emit('info depth 4 multipv 1 score cp 5 pv d2d4')
   worker.emit('bestmove c2c4')
-  await assert.rejects(result, /no usable evaluation/)
+  await Promise.resolve()
+  assert.equal(worker.commands.at(-1), 'go depth 6')
+  worker.emit('info depth 6 multipv 1 score cp 33 pv c2c4')
+  worker.emit('bestmove c2c4')
+  assert.equal((await result).cp, 33)
 })
 
 test('a busy worker rejects overlapping searches and termination settles outstanding work', async t => {

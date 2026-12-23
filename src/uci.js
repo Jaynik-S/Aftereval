@@ -13,13 +13,13 @@ export function parseScore(line, turn) {
 function selectScore(iterations, best) {
   let latest
   for (const lines of iterations.reverse()) {
-    const primary = lines.find(line => line?.best === best)
-    if (!primary) continue
+    const primary = lines[0]
+    if (!primary || primary.best !== best) continue
     latest ??= primary
     const other = lines.find(line => line && line.best !== best)
     if (other) return { ...primary, second: other.cp, secondBest: other.best, secondMate: other.mate }
   }
-  if (!latest) throw Error('Stockfish returned no usable evaluation. Retry the position.')
+  if (!latest) return null
   return { ...latest, second: null, secondBest: null, secondMate: null }
 }
 
@@ -76,18 +76,24 @@ export function createEngine({ multiPV = 1, hash = 8 } = {}) {
     await ready
     if (closed) throw new DOMException('Analysis cancelled', 'AbortError')
     if (pending) throw Error('Engine already busy')
-    const iterations = new Map()
-    send(position)
     const limits = (nodes ? ' nodes ' + nodes : '') + ' movetime ' + movetime
-    const result = await request('go' + limits, 'bestmove ', line => {
-      const score = parseScore(line, turn)
-      if (!score) return
-      const depth = line.match(/\bdepth (\d+)/)[1]
-      const index = Number(line.match(/\bmultipv (\d+)/)?.[1] || 1)
-      if (!iterations.has(depth)) iterations.set(depth, [])
-      iterations.get(depth)[index - 1] = score
-    })
-    return selectScore([...iterations.values()], result.split(' ')[1])
+    // A time cutoff can occasionally leave only a bound for a new best move.
+    // A single shallow fixed-depth retry yields a complete iteration in that case.
+    for (const command of ['go' + limits, 'go depth 6']) {
+      const iterations = new Map()
+      send(position)
+      const result = await request(command, 'bestmove ', line => {
+        const score = parseScore(line, turn)
+        if (!score) return
+        const depth = line.match(/\bdepth (\d+)/)[1]
+        const index = Number(line.match(/\bmultipv (\d+)/)?.[1] || 1)
+        if (!iterations.has(depth)) iterations.set(depth, [])
+        iterations.get(depth)[index - 1] = score
+      })
+      const score = selectScore([...iterations.values()], result.split(' ')[1])
+      if (score) return score
+    }
+    throw Error('Stockfish returned no usable evaluation. Retry the position.')
   }
 
   return { ready, search, terminate }
