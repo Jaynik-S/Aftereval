@@ -110,41 +110,96 @@
         <div id="graph-container" class="graph-container"></div>
       </section>
 
-      <section id="move-card" class="move-card" aria-live="polite">
-        <div class="move-card-main">
-          <div id="move-card-badge" class="move-card-badge" aria-hidden="true"></div>
-          <div class="move-card-copy">
-            <div class="move-card-top">
-              <span id="move-card-title" class="move-card-title">Starting position</span>
-              <span id="move-card-eval" class="move-card-eval">—</span>
-            </div>
-            <div id="move-card-detail" class="move-card-detail"></div>
-          </div>
-        </div>
-      </section>
+      <div class="dock-tabs" role="tablist" aria-label="Analysis views">
+        <button
+          id="tab-moves"
+          class="dock-tab"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-moves"
+        >
+          Moves
+        </button>
+        <button
+          id="tab-summary"
+          class="dock-tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-summary"
+          tabindex="-1"
+        >
+          Review
+        </button>
+      </div>
 
-      <section id="variation-panel" class="variation-panel" aria-label="In-memory variations" hidden>
-        <div class="variation-header">
-          <span id="variation-status" class="pill pill--exploring">Exploring</span>
-          <div class="variation-actions">
-            <div id="variation-siblings" class="variation-siblings" hidden>
-              <button id="btn-var-prev-sib" class="var-ctrl-btn" type="button" title="Previous sibling line ([)" aria-label="Previous sibling line">‹</button>
-              <span id="variation-sib-count" class="variation-sib-count">1/1</span>
-              <button id="btn-var-next-sib" class="var-ctrl-btn" type="button" title="Next sibling line (])" aria-label="Next sibling line">›</button>
-            </div>
-            <button id="btn-return-mainline" class="var-mainline-btn" type="button" title="Return to mainline (Esc)" hidden>Mainline</button>
-          </div>
-        </div>
-        <div id="variation-lines" class="variation-lines"></div>
-      </section>
+      <div id="panel-moves" class="dock-panel dock-panel--moves" role="tabpanel" aria-labelledby="tab-moves">
+        <button
+          id="summary-strip"
+          class="summary-strip"
+          type="button"
+          aria-label="Open full game review summary"
+          title="View accuracy, move breakdown, and predicted ratings"
+        >
+          <span class="summary-strip-side">
+            <span class="player-color-chip player-color-chip--w" aria-hidden="true"></span>
+            <span id="strip-acc-w" class="summary-strip-acc">—</span>
+            <span id="strip-elo-w" class="summary-strip-elo" hidden></span>
+          </span>
+          <span class="summary-strip-mid">
+            <span class="summary-strip-label">Accuracy</span>
+            <svg class="summary-strip-chevron" width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M4.5 3L7.5 6L4.5 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </span>
+          <span class="summary-strip-side summary-strip-side--right">
+            <span id="strip-elo-b" class="summary-strip-elo" hidden></span>
+            <span id="strip-acc-b" class="summary-strip-acc">—</span>
+            <span class="player-color-chip player-color-chip--b" aria-hidden="true"></span>
+          </span>
+        </button>
 
-      <section class="moves-section" aria-label="Move list">
-        <div class="moves-header">
-          <span class="moves-header-title">Moves</span>
-          <span id="moves-count" class="moves-header-count">0</span>
-        </div>
-        <div id="move-list" class="move-list" role="list"></div>
-      </section>
+        <section id="move-card" class="move-card" aria-live="polite">
+          <div class="move-card-main">
+            <div id="move-card-badge" class="move-card-badge" aria-hidden="true"></div>
+            <div class="move-card-copy">
+              <div class="move-card-top">
+                <span id="move-card-title" class="move-card-title">Starting position</span>
+                <span id="move-card-eval" class="move-card-eval">—</span>
+              </div>
+              <div id="move-card-detail" class="move-card-detail"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="variation-panel" class="variation-panel" aria-label="In-memory variations" hidden>
+          <div class="variation-header">
+            <span id="variation-status" class="pill pill--exploring">Exploring</span>
+            <div class="variation-actions">
+              <div id="variation-siblings" class="variation-siblings" hidden>
+                <button id="btn-var-prev-sib" class="var-ctrl-btn" type="button" title="Previous sibling line ([)" aria-label="Previous sibling line">‹</button>
+                <span id="variation-sib-count" class="variation-sib-count">1/1</span>
+                <button id="btn-var-next-sib" class="var-ctrl-btn" type="button" title="Next sibling line (])" aria-label="Next sibling line">›</button>
+              </div>
+              <button id="btn-return-mainline" class="var-mainline-btn" type="button" title="Return to mainline (Esc)" hidden>Mainline</button>
+            </div>
+          </div>
+          <div id="variation-lines" class="variation-lines"></div>
+        </section>
+
+        <section class="moves-section" aria-label="Move list">
+          <div class="moves-header">
+            <span class="moves-header-title">Moves</span>
+            <span id="moves-count" class="moves-header-count">0</span>
+          </div>
+          <div id="move-list" class="move-list" role="list"></div>
+        </section>
+      </div>
+
+      <div id="panel-summary" class="dock-panel dock-panel--summary" role="tabpanel" aria-labelledby="tab-summary" hidden>
+        <div id="review-summary" class="review-summary"></div>
+      </div>
 
       <nav class="controls-bar" aria-label="Move navigation">
         <button id="btn-first" class="ctrl-btn" type="button" title="First move (Home / ↑)" aria-label="First move">

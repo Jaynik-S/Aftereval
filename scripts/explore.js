@@ -11,6 +11,14 @@ export async function verifyExploration(tab, sw) {
   const storage = () => sw.evaluate(() => chrome.storage.local.get(null))
   const snapshot = await storage()
   const line = await graph()
+  const summarySnapshot = () => tab.evaluate(() => ({
+    accW: document.querySelector('#strip-acc-w')?.textContent,
+    accB: document.querySelector('#strip-acc-b')?.textContent,
+    eloW: document.querySelector('#strip-elo-w')?.textContent,
+    eloB: document.querySelector('#strip-elo-b')?.textContent,
+    counts: [...document.querySelectorAll('.cls-count')].map(el => el.textContent),
+  }))
+  const beforeSummary = await summarySnapshot()
   const clickMove = async (from, to) => {
     await square(from).click()
     await square(to).click()
@@ -100,6 +108,7 @@ export async function verifyExploration(tab, sw) {
   await tab.setViewportSize({width:1366,height:768})
   await tab.locator('#graph-container').click()
   assert.equal(await tab.locator('#btn-return-mainline').isVisible(), false)
+  assert.deepEqual(await summarySnapshot(), beforeSummary)
   assert.deepEqual(await storage(), snapshot)
   console.log('Click, flipped drag, nested lines, legal arrows, rapid switching, mate, promotion and mainline isolation OK')
 }
@@ -124,5 +133,7 @@ export async function verifyMigration(tab, sw) {
   assert.equal(record.labels[0], 'Book')
   assert.deepEqual(record.scores.map(s => s.cp), scores.map(s => s.cp))
   assert.equal(await tab.locator('#variation-panel').isVisible(), false)
+  assert.match(await tab.innerText('#strip-acc-w'), /^\d+(\.\d)?$/)
+  assert.match(await tab.innerText('#strip-elo-w'), /^\d+$/)
   console.log('Legacy migration preserved scores, metadata and PGN, refreshed labels and discarded temporary lines')
 }

@@ -60,7 +60,7 @@ function getMoverMate(score, sign) {
   return sign * score.mate
 }
 
-function scoreChance(score, sign) {
+export function scoreChance(score, sign) {
   const mate = getMoverMate(score, sign)
   if (mate !== null) {
     if (mate > 0) return 100

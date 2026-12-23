@@ -734,13 +734,13 @@ body {
 
 /* Interactive Eval Graph */
 .graph-section {
-  padding: 0 16px 12px;
+  padding: 0 16px 10px;
   flex-shrink: 0;
 }
 
 .graph-container {
   position: relative;
-  height: 112px;
+  height: 104px;
   background: var(--bg-inset);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -783,6 +783,439 @@ body {
 .graph-tooltip-label {
   font-weight: 600;
   font-size: 10px;
+}
+
+/* Dock View Tabs (below always-visible eval graph) */
+.dock-tabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  flex-shrink: 0;
+}
+
+.dock-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 0 9px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.dock-tab:hover {
+  color: var(--text-primary);
+}
+
+.dock-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+
+.dock-tab[aria-selected="true"] {
+  color: var(--text-primary);
+}
+
+.dock-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--tab-indicator);
+}
+
+.dock-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.dock-panel--moves {
+  padding-top: 10px;
+}
+
+/* Compact Accuracy & Rating Quick Strip (on Moves tab) */
+.summary-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  margin: 0 16px 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  flex-shrink: 0;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.summary-strip:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.summary-strip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.summary-strip-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.summary-strip-side--right {
+  justify-content: flex-end;
+}
+
+.summary-strip .player-color-chip {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.summary-strip-acc {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-strip-elo {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.summary-strip-mid {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.summary-strip:hover .summary-strip-mid {
+  color: var(--text-secondary);
+}
+
+/* Full Game Review Summary Panel */
+.review-summary {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 9px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.review-summary::-webkit-scrollbar {
+  width: 6px;
+}
+
+.review-summary::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.review-summary::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.review-summary::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+.summary-players {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 0 2px;
+}
+
+.summary-player {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.summary-player--b {
+  justify-content: flex-end;
+}
+
+.summary-player .player-color-chip {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+}
+
+.summary-player-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.summary-card {
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 8px 11px;
+}
+
+.summary-card-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.summary-metric-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.summary-metric-label {
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1.2;
+}
+
+.summary-metric-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.summary-score-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid transparent;
+}
+
+.summary-score-pill--w {
+  justify-self: start;
+  background: var(--eval-pill-white-bg);
+  color: var(--eval-pill-white-ink);
+  border-color: var(--eval-pill-white-border);
+}
+
+.summary-score-pill--b {
+  justify-self: end;
+  background: var(--eval-pill-black-bg);
+  color: var(--eval-pill-black-ink);
+  border-color: var(--eval-pill-black-border);
+}
+
+.summary-acc-bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.summary-acc-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-inset);
+  overflow: hidden;
+}
+
+.summary-acc-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 220ms ease;
+}
+
+.summary-acc-fill--b {
+  margin-left: auto;
+}
+
+/* Predicted Rating & Phase Breakdown */
+.phase-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.phase-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 82px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.phase-row:nth-child(even) {
+  background: var(--row-stripe);
+}
+
+.phase-row--unreached {
+  opacity: 0.55;
+}
+
+.phase-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.phase-cell--b {
+  justify-content: flex-end;
+}
+
+.phase-rating {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.phase-rating--empty {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.phase-acc {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.phase-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* Move Classification Totals Table */
+.cls-table {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cls-row {
+  display: grid;
+  grid-template-columns: minmax(32px, 1fr) 124px minmax(32px, 1fr);
+  align-items: center;
+  padding: 1.5px 4px;
+  border-radius: 4px;
+}
+
+.cls-row:nth-child(even) {
+  background: var(--row-stripe);
+}
+
+.cls-count {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.cls-count--w {
+  text-align: right;
+  padding-right: 12px;
+}
+
+.cls-count--b {
+  text-align: left;
+  padding-left: 12px;
+}
+
+.cls-count--zero {
+  color: var(--text-muted);
+  font-weight: 500;
+  opacity: 0.5;
+}
+
+.cls-label-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cls-label-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cls-label-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.summary-note {
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 /* Move Classification Card */
@@ -1339,6 +1772,10 @@ body {
     max-height: clamp(150px, 28vh, 300px);
   }
 
+  .review-summary {
+    overflow: visible;
+  }
+
   .controls-bar {
     order: -1;
     position: sticky;
@@ -1399,11 +1836,24 @@ body {
   }
 
   .graph-section {
-    padding: 0 12px 10px;
+    padding: 0 12px 8px;
   }
 
   .graph-container {
-    height: 96px;
+    height: 92px;
+  }
+
+  .dock-tabs {
+    padding: 0 12px;
+  }
+
+  .summary-strip {
+    margin: 0 12px 8px;
+    padding: 6px 8px;
+  }
+
+  .review-summary {
+    padding: 10px 12px 12px;
   }
 
   .move-card {

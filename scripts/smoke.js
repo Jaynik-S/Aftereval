@@ -105,6 +105,31 @@ try {
   assert.ok(await tab.locator('.best-arrow-path').getAttribute('d'))
   assert.equal(await tab.locator('.board-badge').count(), 1)
   await tab.screenshot({ path: 'test-output/desktop.png' })
+
+  // Verify Game Review summary (accuracy, predicted rating + phases, classification totals) and eval graph permanence
+  assert.match(await tab.innerText('#strip-acc-w'), /^\d+(\.\d)?$/)
+  assert.match(await tab.innerText('#strip-acc-b'), /^\d+(\.\d)?$/)
+  assert.match(await tab.innerText('#strip-elo-w'), /^\d+$/)
+  assert.match(await tab.innerText('#strip-elo-b'), /^\d+$/)
+  await tab.click('#summary-strip')
+  assert.equal(await tab.locator('#tab-summary').getAttribute('aria-selected'), 'true')
+  assert.equal(await tab.locator('#graph-container').isVisible(), true)
+  const graphBox = await tab.locator('#graph-container').boundingBox()
+  const summaryBox = await tab.locator('#panel-summary').boundingBox()
+  assert.ok(graphBox.y + graphBox.height <= summaryBox.y + 40, 'Eval graph should remain above review summary')
+  const countTotals = await tab.evaluate(() => {
+    const sum = (side) => [...document.querySelectorAll(`.cls-count[data-side="${side}"]`)]
+      .reduce((acc, el) => acc + Number(el.textContent || 0), 0)
+    return { w: sum('w'), b: sum('b'), rows: document.querySelectorAll('.cls-row').length }
+  })
+  assert.equal(countTotals.rows, 11)
+  assert.equal(countTotals.w, 41)
+  assert.equal(countTotals.b, 40)
+  assert.match(await tab.innerText('[data-metric="phase-opening-w"]'), /^\d+$/)
+  assert.match(await tab.innerText('[data-metric="phase-middlegame-w"]'), /^\d+$/)
+  await tab.screenshot({ path: 'test-output/review-summary-studio-charcoal.png' })
+  await tab.click('#tab-moves')
+  assert.equal(await tab.locator('#tab-moves').getAttribute('aria-selected'), 'true')
   const top = () => tab.locator('#player-top').innerText()
   const player = await top()
   await tab.click('#btn-flip')
@@ -169,6 +194,13 @@ try {
   await short.getByText('Complete', {exact:true}).waitFor()
   await short.keyboard.press('End')
   assert.equal(await short.locator('#move-card-eval').innerText(), '0-1')
+  // Short unrated game: Opening has grounded predicted ratings; Middlegame & Endgame gracefully show —
+  await short.click('#tab-summary')
+  assert.match(await short.innerText('[data-metric="rating-w"]'), /^\d+$/)
+  assert.match(await short.innerText('[data-metric="rating-b"]'), /^\d+$/)
+  assert.match(await short.innerText('[data-metric="phase-opening-b"]'), /^\d+$/)
+  assert.equal(await short.innerText('[data-metric="phase-middlegame-w"]'), '—')
+  assert.equal(await short.innerText('[data-metric="phase-endgame-w"]'), '—')
   // The Opera Game ends with a queen sacrifice, one legal reply and mate.
   const opera = '1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 ' +
     '8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 ' +
@@ -202,14 +234,22 @@ try {
   assert.equal(await tab.locator('#theme-select').inputValue(), 'archival-linen')
   await themePopup.screenshot({ path: 'test-output/menu-archival-linen.png' })
   await tab.screenshot({ path: 'test-output/desktop-archival-linen.png' })
+  await tab.click('#tab-summary')
+  await tab.screenshot({ path: 'test-output/review-summary-archival-linen.png' })
   await tab.selectOption('#theme-select', 'slate-nordic')
   await themePopup.waitForFunction(() => document.documentElement.dataset.theme === 'slate-nordic')
+  await tab.screenshot({ path: 'test-output/review-summary-slate-nordic.png' })
+  await tab.click('#tab-moves')
   await tab.screenshot({ path: 'test-output/desktop-slate-nordic.png' })
   await tab.selectOption('#theme-select', 'espresso-walnut')
   await themePopup.waitForFunction(() => document.documentElement.dataset.theme === 'espresso-walnut')
   await tab.screenshot({ path: 'test-output/desktop-espresso-walnut.png' })
+  await tab.click('#tab-summary')
+  await tab.screenshot({ path: 'test-output/review-summary-espresso-walnut.png' })
   await tab.selectOption('#theme-select', 'midnight-graphite')
   await themePopup.waitForFunction(() => document.documentElement.dataset.theme === 'midnight-graphite')
+  await tab.screenshot({ path: 'test-output/review-summary-midnight-graphite.png' })
+  await tab.click('#tab-moves')
   await tab.screenshot({ path: 'test-output/desktop-midnight-graphite.png' })
   // Check light theme variation mode legibility too
   await tab.selectOption('#theme-select', 'archival-linen')
