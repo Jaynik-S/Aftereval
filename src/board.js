@@ -6,11 +6,12 @@ const SQUARE_RE = /^[a-h][1-8]$/;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
- * Metadata and icon builder for all 10 move classification labels.
+ * Metadata and icon builder for move classification labels.
  */
 export const LABEL_META = {
   Brilliant: { color: '#1bada6', text: '!!', kind: 'text' },
   Great: { color: '#5c8bb0', text: '!', kind: 'text' },
+  Forced: { color: '#747e96', kind: 'forced' },
   Best: { color: '#81b64c', kind: 'star' },
   Excellent: { color: '#96bc4b', kind: 'thumb' },
   Good: { color: '#6f9550', kind: 'check' },
@@ -62,6 +63,11 @@ export function createLabelBadge(label, sizePx = 18) {
     });
     text.textContent = meta.text;
     svg.appendChild(text);
+  } else if (meta.kind === 'forced') {
+    svg.appendChild(svgEl('path', {
+      d: 'M6 10h12v9H6z M8 10V8a4 4 0 0 1 8 0v2',
+      fill: 'none', stroke: fg, 'stroke-width': 2, 'stroke-linejoin': 'round',
+    }));
   } else if (meta.kind === 'star') {
     svg.appendChild(
       svgEl('path', {
@@ -300,9 +306,11 @@ function buildArrowPath(fromSq, toSq, orientation) {
 }
 
 /**
- * Create the interactive display chessboard inside `container`.
+ * Create the interactive chessboard inside `container`.
  */
-export function createBoard(container) {
+export function createBoard(container, options = {}) {
+  const onMove = typeof options.onMove === 'function' ? options.onMove : null;
+
   container.textContent = '';
 
   const grid = document.createElement('div');
@@ -319,7 +327,27 @@ export function createBoard(container) {
   const badgeLayer = document.createElement('div');
   badgeLayer.className = 'board-badges';
 
+  const dragGhost = document.createElement('img');
+  dragGhost.className = 'drag-ghost';
+  dragGhost.alt = '';
+  dragGhost.draggable = false;
+  dragGhost.hidden = true;
+
+  const promoOverlay = document.createElement('div');
+  promoOverlay.className = 'promo-overlay';
+  promoOverlay.hidden = true;
+
+  const promoBackdrop = document.createElement('div');
+  promoBackdrop.className = 'promo-backdrop';
+  const promoMenu = document.createElement('div');
+  promoMenu.className = 'promo-menu';
+  promoMenu.setAttribute('role', 'dialog');
+  promoMenu.setAttribute('aria-label', 'Choose promotion piece');
+  promoOverlay.appendChild(promoBackdrop);
+  promoOverlay.appendChild(promoMenu);
+
   const cells = [];
+  const cellBySquare = new Map();
 
   for (let row = 0; row < 8; row++) {
     for (let col = 0; col < 8; col++) {
@@ -352,6 +380,7 @@ export function createBoard(container) {
       cells.push({
         row,
         col,
+        sq: '',
         el: sqEl,
         rankCoord,
         fileCoord,
@@ -365,10 +394,21 @@ export function createBoard(container) {
   container.appendChild(grid);
   container.appendChild(arrowSvg);
   container.appendChild(badgeLayer);
+  container.appendChild(dragGhost);
+  container.appendChild(promoOverlay);
 
+  let currentFen = null;
   let currentOrientation = null;
   let currentArrowKey = '';
   let currentBadgeKey = '';
+  let isInteractive = false;
+  let currentPieces = new Map();
+  let legalByFrom = new Map();
+  let selectedSquare = null;
+  let dragState = null;
+  let pendingClickMove = null;
+  let pendingPromo = null;
+  let dropTargetSq = null;
 
   function updateCoords(orientation) {
     for (const cell of cells) {
@@ -383,22 +423,370 @@ export function createBoard(container) {
     }
   }
 
-  function update({ fen, orientation = 'w', lastMove = null, label = null, bestMove = null }) {
+  function indexLegalMoves(moves) {
+    const map = new Map();
+    if (!Array.isArray(moves)) return map;
+    for (const m of moves) {
+      if (!m || !m.from || !m.to) continue;
+      const from = m.from.toLowerCase();
+      if (!map.has(from)) map.set(from, []);
+      map.get(from).push(m);
+    }
+    return map;
+  }
+
+  function resolveMoveTarget(fromSq, rawTargetSq) {
+    if (!fromSq || !rawTargetSq || fromSq === rawTargetSq) return null;
+    const moves = legalByFrom.get(fromSq);
+    if (!moves || moves.length === 0) return null;
+
+    if (moves.some(m => m.to === rawTargetSq)) {
+      return rawTargetSq;
+    }
+
+    // Convenience: clicking or dragging king onto friendly rook castles if legal
+    const fromPiece = currentPieces.get(fromSq);
+    const targetPiece = currentPieces.get(rawTargetSq);
+    if (
+      fromPiece &&
+      targetPiece &&
+      fromPiece[0] === targetPiece[0] &&
+      fromPiece[1] === 'K' &&
+      targetPiece[1] === 'R'
+    ) {
+      const fromFile = fromSq.charCodeAt(0) - 97;
+      const targetFile = rawTargetSq.charCodeAt(0) - 97;
+      const isKingside = targetFile > fromFile;
+      const castle = moves.find(m =>
+        typeof m.flags === 'string' && m.flags.includes(isKingside ? 'k' : 'q')
+      );
+      if (castle) return castle.to;
+    }
+
+    return null;
+  }
+
+  function setDropTarget(sq) {
+    if (sq === dropTargetSq) return;
+    if (dropTargetSq) {
+      cellBySquare.get(dropTargetSq)?.el.classList.remove('square--drop-target');
+    }
+    dropTargetSq = sq;
+    if (dropTargetSq) {
+      cellBySquare.get(dropTargetSq)?.el.classList.add('square--drop-target');
+    }
+  }
+
+  function renderInteractionHints() {
+    const legalTargets = new Map();
+    if (isInteractive && selectedSquare) {
+      const moves = legalByFrom.get(selectedSquare) || [];
+      for (const m of moves) {
+        const isCapture = Boolean(m.captured) || (typeof m.flags === 'string' && m.flags.includes('e'));
+        legalTargets.set(m.to, isCapture);
+      }
+    }
+
+    for (const cell of cells) {
+      const sq = cell.sq;
+      const movable = isInteractive && legalByFrom.has(sq);
+      const selected = isInteractive && sq === selectedSquare;
+      const isLegal = legalTargets.has(sq);
+      const isCapture = isLegal && legalTargets.get(sq);
+
+      cell.el.classList.toggle('square--movable', movable);
+      cell.el.classList.toggle('square--selected', selected);
+      cell.el.classList.toggle('square--legal', isLegal && !isCapture);
+      cell.el.classList.toggle('square--legal-capture', isCapture);
+    }
+  }
+
+  function stopDragVisuals() {
+    dragGhost.hidden = true;
+    dragGhost.removeAttribute('src');
+    setDropTarget(null);
+    for (const cell of cells) {
+      cell.img.classList.remove('piece--dragging-source');
+    }
+  }
+
+  function closePromotion() {
+    pendingPromo = null;
+    promoOverlay.hidden = true;
+    promoMenu.textContent = '';
+  }
+
+  function clearSelection() {
+    selectedSquare = null;
+    renderInteractionHints();
+  }
+
+  function cancelInteraction() {
+    dragState = null;
+    pendingClickMove = null;
+    stopDragVisuals();
+    closePromotion();
+    clearSelection();
+  }
+
+  function openPromotionPicker(from, to, color) {
+    closePromotion();
+    pendingPromo = { from, to, color };
+
+    const { col, row } = squareToGrid(to, currentOrientation || 'w');
+    const atTop = row === 0;
+    const order = atTop ? ['q', 'r', 'b', 'n'] : ['n', 'b', 'r', 'q'];
+    const names = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' };
+
+    promoMenu.style.left = `${col * 12.5}%`;
+    promoMenu.style.top = atTop ? '0' : 'auto';
+    promoMenu.style.bottom = atTop ? 'auto' : '0';
+    promoMenu.textContent = '';
+
+    for (const p of order) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'promo-btn';
+      btn.dataset.promotion = p;
+      btn.setAttribute('aria-label', `Promote to ${names[p]}`);
+
+      const img = document.createElement('img');
+      img.src = `pieces/${color}${p.toUpperCase()}.svg`;
+      img.alt = '';
+      img.draggable = false;
+      btn.appendChild(img);
+
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!pendingPromo) return;
+        const choice = pendingPromo;
+        closePromotion();
+        clearSelection();
+        onMove?.({ from: choice.from, to: choice.to, promotion: p });
+      });
+
+      promoMenu.appendChild(btn);
+    }
+
+    promoOverlay.hidden = false;
+  }
+
+  function attemptMove(from, to) {
+    if (!isInteractive || !onMove) return;
+    const moves = legalByFrom.get(from) || [];
+    const matching = moves.filter(m => m.to === to);
+    if (matching.length === 0) {
+      clearSelection();
+      return;
+    }
+
+    if (matching.some(m => Boolean(m.promotion))) {
+      const color = matching[0].color || currentPieces.get(from)?.[0] || 'w';
+      openPromotionPicker(from, to, color);
+      return;
+    }
+
+    clearSelection();
+    onMove({ from, to });
+  }
+
+  function squareFromPoint(clientX, clientY) {
+    const rect = grid.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const col = Math.floor(((clientX - rect.left) / rect.width) * 8);
+    const row = Math.floor(((clientY - rect.top) / rect.height) * 8);
+    if (col < 0 || col > 7 || row < 0 || row > 7) return null;
+    const orient = currentOrientation || 'w';
+    const file = orient === 'b' ? FILES[7 - col] : FILES[col];
+    const rank = orient === 'b' ? row + 1 : 8 - row;
+    return `${file}${rank}`;
+  }
+
+  function positionGhost(clientX, clientY) {
+    const rect = container.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    dragGhost.style.left = `${x}px`;
+    dragGhost.style.top = `${y}px`;
+  }
+
+  function onPointerDown(e) {
+    if (!isInteractive || !onMove || e.button !== 0) return;
+    if (e.target.closest?.('.promo-overlay')) return;
+
+    if (pendingPromo) {
+      closePromotion();
+      clearSelection();
+      return;
+    }
+
+    const sq = squareFromPoint(e.clientX, e.clientY);
+    if (!sq) {
+      clearSelection();
+      return;
+    }
+
+    if (selectedSquare && sq !== selectedSquare) {
+      const resolved = resolveMoveTarget(selectedSquare, sq);
+      if (resolved) {
+        e.preventDefault();
+        pendingClickMove = { from: selectedSquare, rawSq: sq, to: resolved };
+        return;
+      }
+    }
+
+    if (legalByFrom.has(sq)) {
+      const pieceCode = currentPieces.get(sq);
+      if (!pieceCode) return;
+      e.preventDefault();
+      const wasAlreadySelected = selectedSquare === sq;
+      selectedSquare = sq;
+      renderInteractionHints();
+      dragState = {
+        pointerId: e.pointerId,
+        from: sq,
+        pieceCode,
+        startX: e.clientX,
+        startY: e.clientY,
+        active: false,
+        wasAlreadySelected,
+      };
+      return;
+    }
+
+    clearSelection();
+  }
+
+  function onPointerMove(e) {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+
+    if (!dragState.active) {
+      if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) < 6) {
+        return;
+      }
+      dragState.active = true;
+      dragGhost.src = `pieces/${dragState.pieceCode}.svg`;
+      dragGhost.hidden = false;
+      cellBySquare.get(dragState.from)?.img.classList.add('piece--dragging-source');
+    }
+
+    positionGhost(e.clientX, e.clientY);
+    const hovered = squareFromPoint(e.clientX, e.clientY);
+    const resolved = hovered ? resolveMoveTarget(dragState.from, hovered) : null;
+    setDropTarget(resolved);
+  }
+
+  function onPointerUp(e) {
+    if (pendingClickMove) {
+      const clickMove = pendingClickMove;
+      pendingClickMove = null;
+      const releasedSq = squareFromPoint(e.clientX, e.clientY);
+      const resolved = releasedSq ? resolveMoveTarget(clickMove.from, releasedSq) : null;
+      if (resolved) {
+        attemptMove(clickMove.from, resolved);
+      } else if (releasedSq === clickMove.rawSq) {
+        attemptMove(clickMove.from, clickMove.to);
+      }
+      return;
+    }
+
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    const d = dragState;
+    dragState = null;
+
+    if (d.active) {
+      stopDragVisuals();
+      const targetSq = squareFromPoint(e.clientX, e.clientY);
+      const resolved = targetSq ? resolveMoveTarget(d.from, targetSq) : null;
+      if (resolved) {
+        attemptMove(d.from, resolved);
+      } else if (targetSq !== d.from) {
+        clearSelection();
+      }
+      return;
+    }
+
+    if (d.wasAlreadySelected) {
+      clearSelection();
+    }
+  }
+
+  function onPointerCancel(e) {
+    if (dragState && e.pointerId === dragState.pointerId) {
+      dragState = null;
+      stopDragVisuals();
+    }
+    pendingClickMove = null;
+  }
+
+  function onWindowBlur() {
+    if (dragState) {
+      dragState = null;
+      stopDragVisuals();
+    }
+    pendingClickMove = null;
+  }
+
+  promoBackdrop.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closePromotion();
+    clearSelection();
+  });
+
+  container.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerCancel);
+  window.addEventListener('blur', onWindowBlur);
+
+  function update({
+    fen,
+    orientation = 'w',
+    lastMove = null,
+    label = null,
+    bestMove = null,
+    legalMoves = null,
+    interactive = false,
+    exploring = false,
+  }) {
     const orient = orientation === 'b' ? 'b' : 'w';
-    if (orient !== currentOrientation) {
+    const orientChanged = orient !== currentOrientation;
+    const fenChanged = fen !== currentFen;
+
+    if (orientChanged) {
       currentOrientation = orient;
       updateCoords(orient);
+      // Cancel in-progress drag/promo on flip, preserve simple square selection
+      dragState = null;
+      pendingClickMove = null;
+      stopDragVisuals();
+      closePromotion();
+    }
+
+    currentFen = fen;
+    isInteractive = Boolean(interactive && onMove && Array.isArray(legalMoves) && legalMoves.length > 0);
+    legalByFrom = indexLegalMoves(legalMoves);
+
+    container.classList.toggle('board-container--interactive', isInteractive);
+    container.classList.toggle('board-container--exploring', Boolean(exploring));
+
+    if (fenChanged || !isInteractive) {
+      cancelInteraction();
     }
 
     const { pieces } = parseFenPlacement(fen);
+    currentPieces = pieces;
     const hlFrom = lastMove?.from?.toLowerCase() || null;
     const hlTo = lastMove?.to?.toLowerCase() || null;
 
+    cellBySquare.clear();
     for (const cell of cells) {
       const file = orient === 'b' ? FILES[7 - cell.col] : FILES[cell.col];
       const rank = orient === 'b' ? cell.row + 1 : 8 - cell.row;
       const sq = `${file}${rank}`;
+      cell.sq = sq;
       cell.el.dataset.square = sq;
+      cellBySquare.set(sq, cell);
 
       const pieceCode = pieces.get(sq) || null;
       if (pieceCode !== cell.pieceCode) {
@@ -418,6 +806,8 @@ export function createBoard(container) {
         cell.el.classList.toggle('square--highlight', isHl);
       }
     }
+
+    renderInteractionHints();
 
     // Best-move green arrow
     const parsedBest = parseUci(bestMove);
@@ -451,5 +841,19 @@ export function createBoard(container) {
     }
   }
 
-  return { update };
+  function destroy() {
+    cancelInteraction();
+    container.removeEventListener('pointerdown', onPointerDown);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerCancel);
+    window.removeEventListener('blur', onWindowBlur);
+  }
+
+  return {
+    update,
+    isPromotionOpen: () => Boolean(pendingPromo),
+    cancelInteraction,
+    destroy,
+  };
 }

@@ -98,6 +98,21 @@
         </div>
       </section>
 
+      <section id="variation-panel" class="variation-panel" aria-label="In-memory variations" hidden>
+        <div class="variation-header">
+          <span id="variation-status" class="pill pill--exploring">Exploring</span>
+          <div class="variation-actions">
+            <div id="variation-siblings" class="variation-siblings" hidden>
+              <button id="btn-var-prev-sib" class="var-ctrl-btn" type="button" title="Previous sibling line ([)" aria-label="Previous sibling line">‹</button>
+              <span id="variation-sib-count" class="variation-sib-count">1/1</span>
+              <button id="btn-var-next-sib" class="var-ctrl-btn" type="button" title="Next sibling line (])" aria-label="Next sibling line">›</button>
+            </div>
+            <button id="btn-return-mainline" class="var-mainline-btn" type="button" title="Return to mainline (Esc)" hidden>Mainline</button>
+          </div>
+        </div>
+        <div id="variation-lines" class="variation-lines"></div>
+      </section>
+
       <section class="moves-section" aria-label="Move list">
         <div class="moves-header">
           <span class="moves-header-title">Moves</span>

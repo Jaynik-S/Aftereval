@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js';
 import { startReview } from './session.js';
+import { createEngine } from './uci.js';
 import {
   computeMaterial,
   createBoard,
@@ -9,6 +10,8 @@ import {
   parseUci,
 } from './board.js';
 import { createEvalGraph } from './graph.js';
+import { createVariationStore } from './variation.js';
+import { createVariationScheduler } from './variation-engine.js';
 
 const RESULT_LABELS = {
   '1-0': '1-0',
@@ -95,22 +98,36 @@ function createController() {
     inlineErrorText: document.getElementById('inline-error-text'),
 
     graphContainer: document.getElementById('graph-container'),
+    moveCard: document.getElementById('move-card'),
     moveCardBadge: document.getElementById('move-card-badge'),
     moveCardTitle: document.getElementById('move-card-title'),
     moveCardEval: document.getElementById('move-card-eval'),
     moveCardDetail: document.getElementById('move-card-detail'),
 
+    variationPanel: document.getElementById('variation-panel'),
+    variationStatus: document.getElementById('variation-status'),
+    variationSiblings: document.getElementById('variation-siblings'),
+    variationSibCount: document.getElementById('variation-sib-count'),
+    variationLines: document.getElementById('variation-lines'),
+    btnVarPrevSib: /** @type {HTMLButtonElement} */ (document.getElementById('btn-var-prev-sib')),
+    btnVarNextSib: /** @type {HTMLButtonElement} */ (document.getElementById('btn-var-next-sib')),
+    btnReturnMainline: /** @type {HTMLButtonElement} */ (document.getElementById('btn-return-mainline')),
+
     movesCount: document.getElementById('moves-count'),
     moveList: document.getElementById('move-list'),
 
-    btnFirst: document.getElementById('btn-first'),
-    btnPrev: document.getElementById('btn-prev'),
-    btnNext: document.getElementById('btn-next'),
-    btnLast: document.getElementById('btn-last'),
-    btnFlip: document.getElementById('btn-flip'),
+    btnFirst: /** @type {HTMLButtonElement} */ (document.getElementById('btn-first')),
+    btnPrev: /** @type {HTMLButtonElement} */ (document.getElementById('btn-prev')),
+    btnNext: /** @type {HTMLButtonElement} */ (document.getElementById('btn-next')),
+    btnLast: /** @type {HTMLButtonElement} */ (document.getElementById('btn-last')),
+    btnFlip: /** @type {HTMLButtonElement} */ (document.getElementById('btn-flip')),
   };
 
-  const board = createBoard(els.boardContainer);
+  const variationScheduler = createVariationScheduler({ createEngine });
+
+  const board = createBoard(els.boardContainer, {
+    onMove: (move) => handleBoardMove(move),
+  });
   const graph = createEvalGraph(els.graphContainer, {
     onSelectPly: (targetPly) => goToPly(targetPly),
   });
@@ -127,10 +144,14 @@ function createController() {
     orientation: 'w',
     playerView: null,
     lastActiveBtn: null,
+    lastAnchorBtn: null,
     moveButtons: [],
     moveBadgeKeys: [],
     updateRaf: 0,
     boardResizeObserver: null,
+    variationStore: null,
+    resumeNode: null,
+    varEval: { key: null, score: null, pending: false, error: null },
   };
 
   function getMaxPly() {
@@ -324,8 +345,8 @@ function createController() {
     }
   }
 
-  function renderEvalBar(score) {
-    const info = formatEval(score, state.game?.result);
+  function renderEvalBar(score, resultOverride = null) {
+    const info = formatEval(score, resultOverride ?? state.game?.result);
     const flipped = state.orientation === 'b';
 
     els.evalBar.classList.toggle('eval-bar--flipped', flipped);
@@ -346,7 +367,74 @@ function createController() {
     } ${whiteWinning ? 'eval-label--on-white' : 'eval-label--on-black'}`;
   }
 
-  function renderMoveCard() {
+  function renderVariationMoveCard(pos) {
+    const node = pos.activeNode;
+    const terminal = pos.terminal;
+    const evalScore = terminal
+      ? terminal.score
+      : state.varEval.key === pos.uciPosition
+        ? state.varEval.score
+        : null;
+    const evalInfo = formatEval(evalScore, terminal?.result || null);
+
+    els.moveCard.classList.add('move-card--exploring');
+    els.moveCardEval.textContent =
+      terminal && terminal.kind !== 'checkmate' ? '½-½' : evalInfo.text;
+    els.moveCardEval.className = 'move-card-eval';
+    if (evalInfo.side === 'w') els.moveCardEval.classList.add('move-card-eval--white');
+    if (evalInfo.side === 'b') els.moveCardEval.classList.add('move-card-eval--black');
+
+    els.moveCardBadge.textContent = 'V';
+    els.moveCardBadge.className = 'move-card-badge move-card-badge--exploring';
+    els.moveCardTitle.textContent = `${formatMoveLabel(node.move, node.ply - 1)} · Variation`;
+    els.moveCardDetail.textContent = '';
+
+    if (terminal) {
+      const done = document.createElement('span');
+      done.className = 'move-card-pending';
+      done.textContent = terminal.label;
+      els.moveCardDetail.appendChild(done);
+      return;
+    }
+
+    const activeError =
+      state.varEval.key === pos.uciPosition ? state.varEval.error : null;
+    if (activeError) {
+      const errSpan = document.createElement('span');
+      errSpan.className = 'move-card-pending';
+      errSpan.textContent = 'Engine unavailable for this line.';
+      els.moveCardDetail.appendChild(errSpan);
+      return;
+    }
+
+    const bestUci = evalScore?.best || null;
+    if (bestUci) {
+      const bestSan = uciToSan(pos.fen, bestUci) || bestUci;
+      els.moveCardDetail.appendChild(document.createTextNode('Best move: '));
+      const strong = document.createElement('span');
+      strong.className = 'move-card-best';
+      strong.textContent = bestSan;
+      els.moveCardDetail.appendChild(strong);
+    } else if (evalScore) {
+      const none = document.createElement('span');
+      none.className = 'move-card-pending';
+      none.textContent = 'No engine suggestion';
+      els.moveCardDetail.appendChild(none);
+    } else {
+      const pending = document.createElement('span');
+      pending.className = 'move-card-pending';
+      pending.textContent = 'Analyzing position…';
+      els.moveCardDetail.appendChild(pending);
+    }
+  }
+
+  function renderMoveCard(pos = null) {
+    if (pos?.isExploring) {
+      renderVariationMoveCard(pos);
+      return;
+    }
+
+    els.moveCard.classList.remove('move-card--exploring');
     const ply = state.ply;
     const game = state.game;
     const scoreAtPly = state.scores[ply] ?? null;
@@ -436,8 +524,155 @@ function createController() {
     }
   }
 
-  function syncMoveList(shouldScroll = false) {
+  function formatAnchorLabel(anchorPly) {
+    if (anchorPly <= 0) return 'Start';
+    const move = state.game?.moves?.[anchorPly - 1];
+    return `After ${formatMoveLabel(move, anchorPly - 1)}`;
+  }
+
+  function renderVariationPanel(pos) {
+    const store = state.variationStore;
+    if (!store || !store.hasVariations()) {
+      els.variationPanel.hidden = true;
+      els.variationPanel.classList.remove('variation-panel--exploring');
+      els.variationLines.textContent = '';
+      return;
+    }
+
+    els.variationPanel.hidden = false;
+    els.variationLines.textContent = '';
+
+    if (pos.isExploring) {
+      const node = pos.activeNode;
+      els.variationPanel.classList.add('variation-panel--exploring');
+      els.variationStatus.className = 'pill pill--exploring';
+      els.variationStatus.textContent = 'Exploring';
+      els.btnReturnMainline.hidden = false;
+
+      const siblings = store.getSiblings(node.id);
+      if (siblings.length > 1) {
+        const sibIdx = siblings.findIndex(s => s.id === node.id);
+        els.variationSiblings.hidden = false;
+        els.variationSibCount.textContent = `${sibIdx + 1}/${siblings.length}`;
+        els.btnVarPrevSib.disabled = sibIdx <= 0;
+        els.btnVarNextSib.disabled = sibIdx >= siblings.length - 1;
+      } else {
+        els.variationSiblings.hidden = true;
+      }
+
+      const lineRow = document.createElement('div');
+      lineRow.className = 'var-row';
+
+      const anchorBtn = document.createElement('button');
+      anchorBtn.type = 'button';
+      anchorBtn.className = 'var-chip var-chip--anchor';
+      anchorBtn.dataset.anchorPly = String(pos.anchorPly);
+      anchorBtn.textContent = formatAnchorLabel(pos.anchorPly);
+      anchorBtn.addEventListener('click', () => goToPly(pos.anchorPly));
+      lineRow.appendChild(anchorBtn);
+
+      const lineNodes = store.getLineNodes(node.id);
+      for (const n of lineNodes) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `var-chip${n.id === node.id ? ' var-chip--active' : ''}`;
+        chip.dataset.nodeId = n.id;
+        if (n.id === node.id) {
+          chip.setAttribute('aria-current', 'true');
+        }
+        chip.textContent = formatMoveLabel(n.move, n.ply - 1);
+        if (n.children.length > 1) {
+          const ind = document.createElement('span');
+          ind.className = 'var-sub-indicator';
+          ind.textContent = `+${n.children.length - 1}`;
+          chip.appendChild(ind);
+        }
+        chip.addEventListener('click', () => selectVariationNode(n.id));
+        lineRow.appendChild(chip);
+      }
+
+      els.variationLines.appendChild(lineRow);
+      const current = lineRow.querySelector('[aria-current]');
+      if (current) {
+        const container = els.variationLines;
+        const offset = current.getBoundingClientRect().bottom - container.getBoundingClientRect().bottom;
+        if (offset > 0) container.scrollTop += offset;
+      }
+
+      // Show sibling alternatives when at a branch point
+      if (siblings.length > 1) {
+        const altRow = document.createElement('div');
+        altRow.className = 'var-row';
+        const label = document.createElement('span');
+        label.className = 'var-row-label';
+        label.textContent = 'Alternatives';
+        altRow.appendChild(label);
+        for (const sib of siblings) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = `var-chip var-chip--sub${sib.id === node.id ? ' var-chip--active' : ''}`;
+          chip.dataset.nodeId = sib.id;
+          chip.textContent = formatMoveLabel(sib.move, sib.ply - 1);
+          chip.addEventListener('click', () => selectVariationNode(sib.id));
+          altRow.appendChild(chip);
+        }
+        els.variationLines.appendChild(altRow);
+      }
+
+      // Show nested child continuations when current node branches
+      if (node.children.length > 1) {
+        const childRow = document.createElement('div');
+        childRow.className = 'var-row';
+        const label = document.createElement('span');
+        label.className = 'var-row-label';
+        label.textContent = 'Lines';
+        childRow.appendChild(label);
+        for (const childId of node.children) {
+          const child = store.getNode(childId);
+          if (!child) continue;
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'var-chip var-chip--sub';
+          chip.dataset.nodeId = child.id;
+          chip.textContent = formatMoveLabel(child.move, child.ply - 1);
+          chip.addEventListener('click', () => selectVariationNode(child.id));
+          childRow.appendChild(chip);
+        }
+        els.variationLines.appendChild(childRow);
+      }
+      return;
+    }
+
+    // Mainline mode with saved in-memory variations
+    els.variationPanel.classList.remove('variation-panel--exploring');
+    els.variationStatus.className = 'pill pill--saved';
+    const anchors = store.getAnchors();
+    const totalRoots = anchors.reduce((sum, a) => sum + a.roots.length, 0);
+    els.variationStatus.textContent = state.resumeNode ? 'Variation start'
+      : `${totalRoots} temporary ${totalRoots === 1 ? 'line' : 'lines'}`;
+    els.variationSiblings.hidden = true;
+    els.btnReturnMainline.hidden = !state.resumeNode;
+
+    const savedRow = document.createElement('div');
+    savedRow.className = 'var-row';
+    for (const anchor of anchors) {
+      for (const root of anchor.roots) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `var-chip var-chip--sub${root.id === state.resumeNode ? ' var-chip--active' : ''}`;
+        chip.dataset.nodeId = root.id;
+        chip.dataset.anchorPly = String(anchor.ply);
+        chip.textContent = `${formatAnchorLabel(anchor.ply)} → ${formatMoveLabel(root.move, root.ply - 1)}`;
+        chip.addEventListener('click', () => selectVariationNode(root.id));
+        savedRow.appendChild(chip);
+      }
+    }
+    els.variationLines.appendChild(savedRow);
+  }
+
+  function syncMoveList(shouldScroll = false, pos = null) {
     const moves = state.game?.moves || [];
+    const store = state.variationStore;
     for (let i = 0; i < moves.length; i++) {
       const entry = state.moveButtons[i];
       if (!entry) continue;
@@ -448,12 +683,19 @@ function createController() {
         const badge = createLabelBadge(label, 18);
         if (badge) {
           entry.badgeSlot.appendChild(badge);
+          entry.btn.title = label;
+          entry.btn.setAttribute('aria-label', formatMoveLabel(moves[i], i) + ', ' + label);
         }
       }
+      const hasVar = Boolean(store && store.getRootsAtPly(i + 1).length > 0);
+      entry.btn.classList.toggle('move-btn--has-var', hasVar);
     }
 
-    const activeIdx = state.ply - 1;
+    const exploring = Boolean(pos?.isExploring);
+    const activeIdx = exploring ? -1 : state.ply - 1;
+    const anchorIdx = exploring && pos.anchorPly > 0 ? pos.anchorPly - 1 : -1;
     const nextActiveBtn = activeIdx >= 0 ? state.moveButtons[activeIdx]?.btn || null : null;
+    const nextAnchorBtn = anchorIdx >= 0 ? state.moveButtons[anchorIdx]?.btn || null : null;
 
     if (state.lastActiveBtn !== nextActiveBtn) {
       if (state.lastActiveBtn) {
@@ -467,7 +709,17 @@ function createController() {
       state.lastActiveBtn = nextActiveBtn;
     }
 
-    if (shouldScroll) {
+    if (state.lastAnchorBtn !== nextAnchorBtn) {
+      if (state.lastAnchorBtn) {
+        state.lastAnchorBtn.classList.remove('move-btn--anchor');
+      }
+      if (nextAnchorBtn) {
+        nextAnchorBtn.classList.add('move-btn--anchor');
+      }
+      state.lastAnchorBtn = nextAnchorBtn;
+    }
+
+    if (shouldScroll && !exploring) {
       const container = els.moveList;
       if (state.ply === 0) {
         container.scrollTop = 0;
@@ -484,12 +736,73 @@ function createController() {
     }
   }
 
-  function renderNavButtons() {
+  function renderNavButtons(pos = null) {
+    if (pos?.isExploring) {
+      const hasNext = pos.activeNode.children.length > 0;
+      els.btnFirst.disabled = false;
+      els.btnPrev.disabled = false;
+      els.btnNext.disabled = !hasNext;
+      els.btnLast.disabled = !hasNext;
+      return;
+    }
     const max = getMaxPly();
     els.btnFirst.disabled = state.ply <= 0;
     els.btnPrev.disabled = state.ply <= 0;
-    els.btnNext.disabled = state.ply >= max;
-    els.btnLast.disabled = state.ply >= max;
+    els.btnNext.disabled = !state.resumeNode && state.ply >= max;
+    els.btnLast.disabled = !state.resumeNode && state.ply >= max;
+  }
+
+  function scheduleBranchEval(pos) {
+    if (!pos.isExploring) {
+      variationScheduler.cancel();
+      state.varEval = { key: null, score: null, pending: false, error: null };
+      return;
+    }
+
+    const key = pos.uciPosition;
+    if (pos.terminal) {
+      variationScheduler.cancel();
+      state.varEval = { key, score: pos.terminal.score, pending: false, error: null };
+      return;
+    }
+
+    const cached = variationScheduler.getCached(key);
+    if (cached) {
+      variationScheduler.cancel();
+      state.varEval = { key, score: cached, pending: false, error: null };
+      return;
+    }
+
+    if (
+      state.varEval.key === key &&
+      (state.varEval.pending || state.varEval.score !== null || state.varEval.error !== null)
+    ) {
+      return;
+    }
+
+    state.varEval = { key, score: null, pending: true, error: null };
+    variationScheduler.request({
+      key,
+      position: pos.uciPosition,
+      turn: pos.turn,
+      onResult: (score) => {
+        const cur = state.variationStore?.getCurrentPosition(state.ply);
+        if (!cur?.isExploring || cur.uciPosition !== key) return;
+        state.varEval = { key, score, pending: false, error: null };
+        renderAll({ scrollMoves: false });
+      },
+      onError: (err) => {
+        const cur = state.variationStore?.getCurrentPosition(state.ply);
+        if (!cur?.isExploring || cur.uciPosition !== key) return;
+        state.varEval = {
+          key,
+          score: null,
+          pending: false,
+          error: err?.message || 'Engine error',
+        };
+        renderAll({ scrollMoves: false });
+      },
+    });
   }
 
   function renderAll({ scrollMoves = false } = {}) {
@@ -499,52 +812,122 @@ function createController() {
     if (state.ply > max) state.ply = max;
     if (state.ply < 0) state.ply = 0;
 
-    const ply = state.ply;
-    const fen = state.game.fens?.[ply] || state.game.fens?.[0] || '';
-    const lastMove = ply > 0 ? state.game.moves?.[ply - 1] || null : null;
-    const label = ply > 0 ? state.labels[ply - 1] || null : null;
-    const bestScoreIdx = ply > 0 ? ply - 1 : 0;
-    const bestMove = state.scores[bestScoreIdx]?.best || null;
-
+    const pos = state.variationStore.getCurrentPosition(state.ply);
+    scheduleBranchEval(pos);
+    const { isExploring, anchorPly, activeNode } = pos;
+    const score = isExploring ? state.varEval.score : state.scores[anchorPly];
+    // A review arrow compares a played move. A variation suggests the next move.
+    const suggested = isExploring ? score : state.scores[Math.max(0, anchorPly - 1)];
     board.update({
-      fen,
+      fen: pos.fen,
       orientation: state.orientation,
-      lastMove,
-      label,
-      bestMove,
+      lastMove: pos.lastMove,
+      label: isExploring ? null : state.labels[anchorPly - 1],
+      bestMove: suggested?.best,
+      legalMoves: pos.legalMoves,
+      interactive: true,
+      exploring: isExploring,
     });
 
-    const view = state.orientation + ply;
+    const view = state.orientation + (activeNode?.id ?? anchorPly) + (state.resumeNode || '');
     if (state.playerView !== view) {
       state.playerView = view;
-      const mat = computeMaterial(state.game.moves, ply);
+      const moves = activeNode ? state.variationStore.getNodeMovesList(activeNode.id) : state.game.moves;
+      const mat = computeMaterial(moves, pos.ply);
       const whiteBottom = state.orientation === 'w';
       renderPlayerStrip(whiteBottom ? els.playerBottom : els.playerTop,
         'w', state.game.white, mat.capturedByWhite, mat.whiteAdvantage);
       renderPlayerStrip(whiteBottom ? els.playerTop : els.playerBottom,
         'b', state.game.black, mat.capturedByBlack, mat.blackAdvantage);
+      renderVariationPanel(pos);
     }
 
-    renderEvalBar(state.scores[ply] ?? null);
+    renderEvalBar(score, pos.terminal?.result);
     renderStatus();
-    renderMoveCard();
-    syncMoveList(scrollMoves);
-    renderNavButtons();
-
+    renderMoveCard(pos);
+    syncMoveList(scrollMoves, pos);
+    renderNavButtons(pos);
     graph.update({
       scores: state.scores,
       labels: state.labels,
       moves: state.game.moves,
       result: state.game.result,
-      activePly: ply,
+      activePly: anchorPly,
     });
+  }
+
+  function handleBoardMove(move) {
+    if (!state.initialized || !state.variationStore) return;
+    const res = state.variationStore.playMove(state.ply, move);
+    if (!res.ok) return;
+    state.resumeNode = null;
+    if (res.kind === 'mainline') state.ply = res.ply;
+    renderAll({ scrollMoves: res.kind === 'mainline' });
+  }
+
+  function selectVariationNode(nodeId) {
+    if (!state.variationStore.selectNode(nodeId)) return;
+    state.resumeNode = null;
+    renderAll();
+  }
+
+  function returnToMainline() {
+    const { ply } = state.variationStore.returnToMainline(state.ply);
+    state.resumeNode = null;
+    state.ply = ply;
+    renderAll({ scrollMoves: true });
+  }
+
+  function stepPrev() {
+    const store = state.variationStore;
+    if (!store?.isExploring()) return goToPly(state.ply - 1);
+    const res = store.stepBack(state.ply);
+    // Keep the line selected at its origin so Right reverses Left, even
+    // when the mainline also has a continuation from this position.
+    if (!res.isExploring) {
+      state.resumeNode = res.resumeNode;
+      state.ply = res.ply;
+    }
+    renderAll({ scrollMoves: !res.isExploring });
+  }
+
+  function stepNext() {
+    if (state.resumeNode) return selectVariationNode(state.resumeNode);
+    if (!state.variationStore?.isExploring()) return goToPly(state.ply + 1);
+    if (!state.variationStore.stepForward().atEnd) renderAll();
+  }
+
+  function stepFirst() {
+    if (state.variationStore?.isExploring()) return returnToMainline();
+    goToPly(0);
+  }
+
+  function stepLast() {
+    if (state.resumeNode) {
+      state.variationStore.selectNode(state.resumeNode);
+      state.resumeNode = null;
+    }
+    if (!state.variationStore?.isExploring()) return goToPly(getMaxPly());
+    state.variationStore.goToBranchEnd();
+    renderAll();
+  }
+
+  function stepSibling(delta) {
+    if (!state.initialized || !state.variationStore?.isExploring()) return;
+    const res = state.variationStore.stepSibling(delta);
+    if (res.moved) {
+      renderAll({ scrollMoves: false });
+    }
   }
 
   function goToPly(targetPly) {
     if (!state.initialized) return;
+    const wasExploring = state.resumeNode || state.variationStore.isExploring();
+    state.resumeNode = null;
+    if (wasExploring) state.variationStore.returnToMainline(targetPly);
     const max = getMaxPly();
     const clamped = Math.max(0, Math.min(max, targetPly));
-    if (clamped === state.ply) return;
+    if (!wasExploring && clamped === state.ply) return;
     state.ply = clamped;
     renderAll({ scrollMoves: true });
   }
@@ -568,6 +951,7 @@ function createController() {
       state.initialized = true;
       state.orientation = payload.game.orientation === 'b' ? 'b' : 'w';
       state.ply = 0;
+      state.variationStore = createVariationStore(payload.game);
 
       buildMoveList(payload.game);
       els.loadingView.hidden = true;
@@ -593,16 +977,24 @@ function createController() {
   }
 
   // Bind controls
-  els.btnFirst.addEventListener('click', () => goToPly(0));
-  els.btnPrev.addEventListener('click', () => goToPly(state.ply - 1));
-  els.btnNext.addEventListener('click', () => goToPly(state.ply + 1));
-  els.btnLast.addEventListener('click', () => goToPly(getMaxPly()));
+  els.btnFirst.addEventListener('click', stepFirst);
+  els.btnPrev.addEventListener('click', stepPrev);
+  els.btnNext.addEventListener('click', stepNext);
+  els.btnLast.addEventListener('click', stepLast);
   els.btnFlip.addEventListener('click', flipBoard);
+  els.btnReturnMainline.addEventListener('click', returnToMainline);
+  els.btnVarPrevSib.addEventListener('click', () => stepSibling(-1));
+  els.btnVarNextSib.addEventListener('click', () => stepSibling(1));
+
+  window.addEventListener('pagehide', () => {
+    variationScheduler.dispose();
+  });
 
   document.addEventListener('keydown', (e) => {
     if (!state.initialized) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const tag = e.target?.tagName;
+    if (!(e.target instanceof HTMLElement)) return;
+    const tag = e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
       return;
     }
@@ -610,21 +1002,42 @@ function createController() {
     switch (e.key) {
       case 'ArrowLeft':
         e.preventDefault();
-        goToPly(state.ply - 1);
+        stepPrev();
         break;
       case 'ArrowRight':
         e.preventDefault();
-        goToPly(state.ply + 1);
+        stepNext();
         break;
       case 'ArrowUp':
       case 'Home':
         e.preventDefault();
-        goToPly(0);
+        stepFirst();
         break;
       case 'ArrowDown':
       case 'End':
         e.preventDefault();
-        goToPly(getMaxPly());
+        stepLast();
+        break;
+      case 'Escape':
+        if (board.isPromotionOpen()) {
+          e.preventDefault();
+          board.cancelInteraction();
+        } else if (state.resumeNode || state.variationStore?.isExploring()) {
+          e.preventDefault();
+          returnToMainline();
+        }
+        break;
+      case '[':
+        if (state.variationStore?.isExploring()) {
+          e.preventDefault();
+          stepSibling(-1);
+        }
+        break;
+      case ']':
+        if (state.variationStore?.isExploring()) {
+          e.preventDefault();
+          stepSibling(1);
+        }
         break;
       case 'f':
       case 'F':
