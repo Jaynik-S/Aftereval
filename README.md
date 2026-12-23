@@ -1,14 +1,15 @@
-# Replay
+# Aftereval
 
-A local Chrome Manifest V3 extension for reviewing finished standard Chess.com games. The unpacked extension is in **dist**. No server, API key or account connection is required.
+Full post-game chess review, right in Chrome. A local Chrome Manifest V3 extension for reviewing finished standard Chess.com games. The unpacked extension is in **dist**. No server, API key or account connection is required.
 
 ## Load and try it
 
 1. Open `chrome://extensions` in Chrome 127 or newer. Enable **Developer mode** and click **Load unpacked**. Select the **dist** folder containing manifest.json.
-2. Pin Replay, open its popup and save your Chess.com username. Reload any Chess.com tabs that were open during installation.
-3. Select a recent game, or use **Paste PGN** with [the included example](test/sample.pgn). A quick check is `1. f3 e5 2. g4 Qh4# 0-1`. Use only finished games with a final result.
-4. After a game, Replay looks for the visible game-over dialog. With the game tab active in the focused window, it asks Chrome to open the popup. The checkmark stays on the toolbar until you open the detected game, import a PGN or dismiss the reminder.
-5. Click **Analyze** when the exact game is in the public archive. If the archive lags, use **Check again** or **Analyze from PGN**. For private or bot games paste the PGN. If the game-over UI changes or the dialog never appears, open Replay manually.
+2. Pin Aftereval, open its popup and save your Chess.com username. Reload any Chess.com tabs that were open during installation.
+3. Select a recent game, or use **+ Paste PGN** with [the included example](test/sample.pgn). A quick check is `1. f3 e5 2. g4 Qh4# 0-1`. Use only finished games with a final result.
+4. After a game, Aftereval looks for the visible game-over dialog. With the game tab active in the focused window, it asks Chrome to open the popup. The checkmark stays on the toolbar until you open the detected game, import a PGN or dismiss the reminder.
+5. Click **Analyze** when the exact game is in the public archive. If the archive lags, use **Check again** or **Analyze from PGN**. For private or bot games paste the PGN. If the game-over UI changes or the dialog never appears, open Aftereval manually.
+6. Switch between five built-in themes (**Studio Charcoal**, **Archival Linen**, **Slate Nordic**, **Espresso & Walnut**, and **Midnight Graphite**) from either the popup or the review dock; your preference persists locally and stays synced live across open views.
 
 ## Explore a game
 
@@ -29,6 +30,6 @@ A local Chrome Manifest V3 extension for reviewing finished standard Chess.com g
 
 ## Development
 
-Use Node.js 24 and npm. Run `npm ci`, then `npm run build`. Reload Replay in Chrome after rebuilding. Only the single-threaded Lite engine and its WASM binary are copied from the larger development package.
+Use Node.js 24 and npm. Run `npm ci`, then `npm run build`. Reload Aftereval in Chrome after rebuilding. Only the single-threaded Lite engine and its WASM binary are copied from the larger development package.
 
 Run `npm run typecheck` to check the JavaScript sources and `npm test` for parser, engine, classification, variation, cache and archive tests. For the extension smoke test run `npx playwright install chromium --no-shell` once, then `npm run smoke`. This launches an isolated Chromium profile, simulates the Chess.com page and archive, checks the actual popup context and badge, and exercises the real extension views and bundled engine. Screenshots go to `test-output/`. It never plays a game or signs into Chess.com.

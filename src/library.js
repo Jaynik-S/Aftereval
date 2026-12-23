@@ -17,7 +17,7 @@ export async function savedReviews() {
 }
 
 export async function getReview(id) {
-  if (!/^[a-f0-9]{64}$/.test(id)) throw Error('Select a game from the Replay toolbar popup.')
+  if (!/^[a-f0-9]{64}$/.test(id)) throw Error('Select a game from the Aftereval toolbar popup.')
   const key = prefix + id
   const record = (await local.get(key))[key] || (await session.get(key))[key]
   if (!record) throw Error('This review has expired. Open the game again from the toolbar.')

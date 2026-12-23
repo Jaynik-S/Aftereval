@@ -4,4 +4,4 @@ Chess pieces by Colin M.L. Burnett (GPLv2 or later), SVGs from
 https://github.com/lichess-org/lila/tree/master/public/piece/cburnett
 See GPL-3.0.txt. chess.js 1.4.0 is distributed under BSD-2-Clause, see chess-js-license.txt.
 Opening sequences adapted from https://github.com/lichess-org/chess-openings under CC0 1.0.
-Replay is independent of Chess.com.
+Aftereval is independent of Chess.com.
