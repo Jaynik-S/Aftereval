@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Replay • Chess Review",
+  "description": "Review finished Chess.com games locally with Stockfish.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "127",
+  "icons": {"16":"icon16.png","32":"icon32.png","48":"icon48.png","128":"icon128.png"},
+  "action": {"default_title":"Replay • Review a finished game","default_popup":"popup.html"},
+  "permissions": ["storage"],
+  "host_permissions": ["https://api.chess.com/*"],
+  "background": {"service_worker":"background.js"},
+  "content_scripts": [{
+    "matches":["https://www.chess.com/*","https://chess.com/*"],
+    "js":["detect.js"]
+  }],
+  "content_security_policy": {
+    "extension_pages":"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.chess.com; object-src 'none'; base-uri 'none'"
+  }
+}
