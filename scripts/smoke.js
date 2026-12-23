@@ -1,3 +1,4 @@
+import { verifyExploration, verifyMigration } from './explore.js'
 import { chromium } from 'playwright'
 import { resolve } from 'node:path'
 import { readFile } from 'node:fs/promises'
@@ -127,6 +128,10 @@ try {
   await cached.getByText('Cached', {exact:true}).waitFor()
   console.log('Cached reopen', Date.now() - reopen, 'ms')
   assert.equal(workers, 1)
+  await verifyExploration(cached, sw)
+  assert.equal(workers, 2)
+  await verifyMigration(cached, sw)
+  assert.equal(workers, 2)
   offline = false
   await context.setOffline(false)
   await site.evaluate(() => document.querySelector('div').hidden = true)
@@ -150,7 +155,7 @@ try {
   await paste.fill('#pgn-input', '1. e4 e5 *')
   await paste.click('#pgn-submit')
   await paste.waitForSelector('#pgn-error')
-  assert.equal(workers, 1)
+  assert.equal(workers, 2)
   await paste.fill('#pgn-input', '1. f3 e5 2. g4 Qh4# 0-1')
   const pasted = context.waitForEvent('page')
   await paste.click('#pgn-submit')
@@ -158,6 +163,25 @@ try {
   await short.getByText('Complete', {exact:true}).waitFor()
   await short.keyboard.press('End')
   assert.equal(await short.locator('#move-card-eval').innerText(), '0-1')
+  // The Opera Game ends with a queen sacrifice, one legal reply and mate.
+  const opera = '1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 ' +
+    '8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 ' +
+    '14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0'
+  const importMenu = await popup()
+  await importMenu.click('#paste-toggle')
+  await importMenu.fill('#pgn-input', opera)
+  const nextTab = context.waitForEvent('page')
+  await importMenu.click('#pgn-submit')
+  const liveReview = await nextTab
+  await liveReview.click('[data-square="d2"]')
+  await liveReview.click('[data-square="d4"]')
+  await liveReview.locator('.move-card--exploring .move-card-best').waitFor()
+  await liveReview.getByText('Complete', {exact:true}).waitFor()
+  assert.equal(await liveReview.locator('.var-chip--active').first().textContent(), '1. d4')
+  await liveReview.click('.move-btn[data-ply="32"]')
+  assert.match(await liveReview.innerText('#move-card-title'), /Nxb8.*Forced/)
+  assert.equal(await liveReview.locator('.board-badge svg').count(), 1)
+  console.log('Concurrent exploration during full-game analysis and Forced badge OK')
   assert.deepEqual(errors, [])
   console.log('Review, navigation, chart, caching and paste OK')
 } finally {
