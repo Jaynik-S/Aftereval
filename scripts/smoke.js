@@ -95,23 +95,8 @@ try {
   }
   assert.equal(await tab.locator('.move-btn').count(), 81)
   assert.equal(await tab.locator('.move-badge-slot:empty').count(), 0)
-  await tab.keyboard.press('ArrowRight')
-  const ply = () => tab.locator('[aria-current="step"]').getAttribute('data-ply')
-  assert.equal(await ply(), '1')
-  await tab.click('#btn-next')
-  assert.equal(await ply(), '2')
-  await tab.click('.move-btn[data-ply="75"]')
-  assert.equal(await ply(), '75')
-  assert.ok(await tab.locator('.best-arrow-path').getAttribute('d'))
-  assert.equal(await tab.locator('.board-badge').count(), 1)
-  await tab.screenshot({ path: 'test-output/desktop.png' })
 
-  // Verify Game Review summary (accuracy, predicted rating + phases, classification totals) and eval graph permanence
-  assert.match(await tab.innerText('#strip-acc-w'), /^\d+(\.\d)?$/)
-  assert.match(await tab.innerText('#strip-acc-b'), /^\d+(\.\d)?$/)
-  assert.match(await tab.innerText('#strip-elo-w'), /^\d+$/)
-  assert.match(await tab.innerText('#strip-elo-b'), /^\d+$/)
-  await tab.click('#summary-strip')
+  // Initial load shows Review stats first with eval graph above, then auto-switches to Moves (~2.5s)
   assert.equal(await tab.locator('#tab-summary').getAttribute('aria-selected'), 'true')
   assert.equal(await tab.locator('#graph-container').isVisible(), true)
   const graphBox = await tab.locator('#graph-container').boundingBox()
@@ -128,8 +113,31 @@ try {
   assert.match(await tab.innerText('[data-metric="phase-opening-w"]'), /^\d+$/)
   assert.match(await tab.innerText('[data-metric="phase-middlegame-w"]'), /^\d+$/)
   await tab.screenshot({ path: 'test-output/review-summary-studio-charcoal.png' })
+
+  await tab.waitForFunction(() => document.querySelector('#tab-moves')?.getAttribute('aria-selected') === 'true', null, { timeout: 6000 })
+  assert.equal(await tab.locator('#graph-container').isVisible(), true)
+
+  // Manually returning to Review stays there (no second auto-switch)
+  await tab.click('#summary-strip')
+  assert.equal(await tab.locator('#tab-summary').getAttribute('aria-selected'), 'true')
   await tab.click('#tab-moves')
   assert.equal(await tab.locator('#tab-moves').getAttribute('aria-selected'), 'true')
+
+  // Verify compact summary strip and move navigation
+  assert.match(await tab.innerText('#strip-acc-w'), /^\d+(\.\d)?$/)
+  assert.match(await tab.innerText('#strip-acc-b'), /^\d+(\.\d)?$/)
+  assert.match(await tab.innerText('#strip-elo-w'), /^\d+$/)
+  assert.match(await tab.innerText('#strip-elo-b'), /^\d+$/)
+  await tab.keyboard.press('ArrowRight')
+  const ply = () => tab.locator('[aria-current="step"]').getAttribute('data-ply')
+  assert.equal(await ply(), '1')
+  await tab.click('#btn-next')
+  assert.equal(await ply(), '2')
+  await tab.click('.move-btn[data-ply="75"]')
+  assert.equal(await ply(), '75')
+  assert.ok(await tab.locator('.best-arrow-path').getAttribute('d'))
+  assert.equal(await tab.locator('.board-badge').count(), 1)
+  await tab.screenshot({ path: 'test-output/desktop.png' })
   const top = () => tab.locator('#player-top').innerText()
   const player = await top()
   await tab.click('#btn-flip')
@@ -158,6 +166,9 @@ try {
   const cached = await cachedTab
   await cached.getByText('Cached', {exact:true}).waitFor()
   console.log('Cached reopen', Date.now() - reopen, 'ms')
+  assert.equal(await cached.locator('#tab-summary').getAttribute('aria-selected'), 'true')
+  await cached.click('#tab-moves')
+  assert.equal(await cached.locator('#tab-moves').getAttribute('aria-selected'), 'true')
   assert.equal(workers, 1)
   await verifyExploration(cached, sw)
   assert.equal(workers, 2)
@@ -192,7 +203,9 @@ try {
   await paste.click('#pgn-submit')
   const short = await pasted
   await short.getByText('Complete', {exact:true}).waitFor()
+  // Stepping through moves cancels auto-switch cleanly while keeping Review accessible
   await short.keyboard.press('End')
+  await short.click('#tab-moves')
   assert.equal(await short.locator('#move-card-eval').innerText(), '0-1')
   // Short unrated game: Opening has grounded predicted ratings; Middlegame & Endgame gracefully show —
   await short.click('#tab-summary')

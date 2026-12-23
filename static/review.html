@@ -116,8 +116,9 @@
           class="dock-tab"
           type="button"
           role="tab"
-          aria-selected="true"
+          aria-selected="false"
           aria-controls="panel-moves"
+          tabindex="-1"
         >
           Moves
         </button>
@@ -126,15 +127,14 @@
           class="dock-tab"
           type="button"
           role="tab"
-          aria-selected="false"
+          aria-selected="true"
           aria-controls="panel-summary"
-          tabindex="-1"
         >
           Review
         </button>
       </div>
 
-      <div id="panel-moves" class="dock-panel dock-panel--moves" role="tabpanel" aria-labelledby="tab-moves">
+      <div id="panel-moves" class="dock-panel dock-panel--moves" role="tabpanel" aria-labelledby="tab-moves" hidden>
         <button
           id="summary-strip"
           class="summary-strip"
@@ -197,7 +197,7 @@
         </section>
       </div>
 
-      <div id="panel-summary" class="dock-panel dock-panel--summary" role="tabpanel" aria-labelledby="tab-summary" hidden>
+      <div id="panel-summary" class="dock-panel dock-panel--summary" role="tabpanel" aria-labelledby="tab-summary">
         <div id="review-summary" class="review-summary"></div>
       </div>
 

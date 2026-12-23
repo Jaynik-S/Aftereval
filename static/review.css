@@ -806,7 +806,7 @@ body {
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
   transition: color 120ms ease;
@@ -842,6 +842,38 @@ body {
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.dock-panel--leaving {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+
+.dock-panel--entering {
+  animation: dockPanelEnter 200ms ease-out both;
+}
+
+@keyframes dockPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-panel,
+  .dock-panel--leaving,
+  .dock-panel--entering {
+    transition: none;
+    animation: none;
+    transform: none;
+  }
 }
 
 .dock-panel--moves {
@@ -895,18 +927,18 @@ body {
 }
 
 .summary-strip-acc {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 
 .summary-strip-elo {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 4px;
   background: var(--bg-surface-2);
   border: 1px solid var(--border-subtle);
@@ -917,7 +949,7 @@ body {
   align-items: center;
   gap: 2px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -984,7 +1016,7 @@ body {
 }
 
 .summary-player-name {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -996,16 +1028,16 @@ body {
   background: var(--bg-surface-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 8px 11px;
+  padding: 9px 12px;
 }
 
 .summary-card-title {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-muted);
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 
 .summary-metric-row {
@@ -1017,16 +1049,16 @@ body {
 
 .summary-metric-label {
   text-align: center;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--text-secondary);
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .summary-metric-sub {
   display: block;
   margin-top: 1px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--text-muted);
 }
@@ -1035,10 +1067,10 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 54px;
-  padding: 3px 9px;
+  min-width: 62px;
+  padding: 4px 10px;
   border-radius: var(--radius-sm);
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   border: 1px solid transparent;
@@ -1096,10 +1128,10 @@ body {
 
 .phase-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 82px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1fr);
   align-items: center;
   gap: 6px;
-  padding: 2px 4px;
+  padding: 2.5px 4px;
   border-radius: 4px;
 }
 
@@ -1124,7 +1156,7 @@ body {
 }
 
 .phase-rating {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text-primary);
 }
@@ -1135,12 +1167,12 @@ body {
 }
 
 .phase-acc {
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--text-muted);
 }
 
 .phase-name {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--text-secondary);
   text-align: center;
@@ -1155,9 +1187,9 @@ body {
 
 .cls-row {
   display: grid;
-  grid-template-columns: minmax(32px, 1fr) 124px minmax(32px, 1fr);
+  grid-template-columns: minmax(34px, 1fr) 138px minmax(34px, 1fr);
   align-items: center;
-  padding: 1.5px 4px;
+  padding: 2.5px 4px;
   border-radius: 4px;
 }
 
@@ -1166,7 +1198,7 @@ body {
 }
 
 .cls-count {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
@@ -1196,8 +1228,8 @@ body {
 }
 
 .cls-label-icon {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -1205,7 +1237,7 @@ body {
 }
 
 .cls-label-name {
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -1214,7 +1246,7 @@ body {
 .summary-note {
   margin: 0;
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1266,7 +1298,7 @@ body {
 }
 
 .move-card-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--text-primary);
   white-space: nowrap;
@@ -1275,7 +1307,7 @@ body {
 }
 
 .move-card-eval {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 4px;
@@ -1300,7 +1332,7 @@ body {
 
 .move-card-detail {
   margin-top: 3px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -1529,7 +1561,7 @@ body {
 }
 
 .moves-header-title {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1537,7 +1569,7 @@ body {
 }
 
 .moves-header-count {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1571,7 +1603,7 @@ body {
 
 .move-row {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: 4px;
   margin-bottom: 2px;
@@ -1584,7 +1616,7 @@ body {
 
 .move-num {
   font-family: var(--font-moves);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-muted);
   text-align: right;
@@ -1600,14 +1632,15 @@ body {
   gap: 6px;
   width: 100%;
   min-width: 0;
-  padding: 5px 8px;
+  padding: 5.5px 8px;
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
   color: var(--text-primary);
   font-family: var(--font-moves);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1.35;
   cursor: pointer;
   text-align: left;
   transition: background-color 110ms ease, border-color 110ms ease;

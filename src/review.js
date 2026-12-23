@@ -27,6 +27,9 @@ const PHASE_LABELS = {
   endgame: 'Endgame',
 };
 
+const AUTO_SWITCH_DELAY_MS = 2500;
+const AUTO_SWITCH_TRANSITION_MS = 220;
+
 const RESULT_LABELS = {
   '1-0': '1-0',
   '0-1': '0-1',
@@ -179,7 +182,10 @@ function createController() {
     variationStore: null,
     resumeNode: null,
     varEval: { key: null, score: null, pending: false, error: null },
-    activeTab: 'moves',
+    activeTab: 'summary',
+    autoSwitchDone: false,
+    autoSwitchTimer: 0,
+    autoSwitchAnimTimer: 0,
     statsVersion: 0,
     renderedStatsKey: '',
     stats: null,
@@ -1027,7 +1033,7 @@ function createController() {
       center.className = 'cls-label-cell';
       const iconWrap = document.createElement('span');
       iconWrap.className = 'cls-label-icon';
-      const badge = createLabelBadge(label, 16);
+      const badge = createLabelBadge(label, 18);
       if (badge) iconWrap.appendChild(badge);
       const name = document.createElement('span');
       name.className = 'cls-label-name';
@@ -1072,10 +1078,62 @@ function createController() {
     };
   }
 
-  function setActiveTab(nextTab, { focus = false } = {}) {
+  function cancelAutoSwitch({ markDone = true } = {}) {
+    if (state.autoSwitchTimer) {
+      clearTimeout(state.autoSwitchTimer);
+      state.autoSwitchTimer = 0;
+    }
+    if (state.autoSwitchAnimTimer) {
+      clearTimeout(state.autoSwitchAnimTimer);
+      state.autoSwitchAnimTimer = 0;
+    }
+    els.panelSummary?.classList.remove('dock-panel--leaving');
+    if (markDone) {
+      state.autoSwitchDone = true;
+    }
+  }
+
+  function maybeScheduleAutoSwitch() {
+    if (state.autoSwitchDone || state.autoSwitchTimer || state.autoSwitchAnimTimer) return;
+    if (state.failed || state.activeTab !== 'summary') return;
+    const ready = state.finished || (state.cached && Boolean(state.stats?.completed));
+    if (!ready) return;
+
+    state.autoSwitchTimer = window.setTimeout(() => {
+      state.autoSwitchTimer = 0;
+      if (state.autoSwitchDone || state.activeTab !== 'summary') return;
+
+      const prefersReducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (prefersReducedMotion || !els.panelSummary) {
+        state.autoSwitchDone = true;
+        setActiveTab('moves', { animate: false, fromAuto: true });
+        return;
+      }
+
+      els.panelSummary.classList.add('dock-panel--leaving');
+      state.autoSwitchAnimTimer = window.setTimeout(() => {
+        state.autoSwitchAnimTimer = 0;
+        els.panelSummary?.classList.remove('dock-panel--leaving');
+        if (state.autoSwitchDone || state.activeTab !== 'summary') return;
+        state.autoSwitchDone = true;
+        setActiveTab('moves', { animate: true, fromAuto: true });
+      }, AUTO_SWITCH_TRANSITION_MS);
+    }, AUTO_SWITCH_DELAY_MS);
+  }
+
+  function setActiveTab(nextTab, { focus = false, animate = false, fromAuto = false } = {}) {
+    if (!fromAuto) {
+      cancelAutoSwitch();
+    }
     const tab = nextTab === 'summary' ? 'summary' : 'moves';
     state.activeTab = tab;
     const isMoves = tab === 'moves';
+
+    els.panelSummary?.classList.remove('dock-panel--leaving');
+    els.panelMoves?.classList.remove('dock-panel--entering');
 
     if (els.tabMoves) {
       els.tabMoves.setAttribute('aria-selected', String(isMoves));
@@ -1087,6 +1145,15 @@ function createController() {
     }
     if (els.panelMoves) els.panelMoves.hidden = !isMoves;
     if (els.panelSummary) els.panelSummary.hidden = isMoves;
+
+    if (animate && isMoves && els.panelMoves) {
+      els.panelMoves.classList.add('dock-panel--entering');
+      els.panelMoves.addEventListener(
+        'animationend',
+        () => els.panelMoves?.classList.remove('dock-panel--entering'),
+        { once: true }
+      );
+    }
 
     if (focus) {
       (isMoves ? els.tabMoves : els.tabSummary)?.focus();
@@ -1181,6 +1248,7 @@ function createController() {
     }
 
     s.note.hidden = stats.completed || state.finished || state.failed;
+    maybeScheduleAutoSwitch();
   }
 
   function renderAll({ scrollMoves = false } = {}) {
@@ -1239,6 +1307,7 @@ function createController() {
     if (!state.initialized || !state.variationStore) return;
     const res = state.variationStore.playMove(state.ply, move);
     if (!res.ok) return;
+    cancelAutoSwitch();
     state.resumeNode = null;
     if (res.kind === 'mainline') {
       state.ply = res.ply;
@@ -1262,6 +1331,7 @@ function createController() {
   }
 
   function stepPrev() {
+    cancelAutoSwitch();
     const store = state.variationStore;
     if (!store?.isExploring()) return goToPly(state.ply - 1);
     const res = store.stepBack(state.ply);
@@ -1275,17 +1345,20 @@ function createController() {
   }
 
   function stepNext() {
+    cancelAutoSwitch();
     if (state.resumeNode) return selectVariationNode(state.resumeNode);
     if (!state.variationStore?.isExploring()) return goToPly(state.ply + 1);
     if (!state.variationStore.stepForward().atEnd) renderAll();
   }
 
   function stepFirst() {
+    cancelAutoSwitch();
     if (state.variationStore?.isExploring()) return returnToMainline();
     goToPly(0);
   }
 
   function stepLast() {
+    cancelAutoSwitch();
     if (state.resumeNode) {
       state.variationStore.selectNode(state.resumeNode);
       state.resumeNode = null;
@@ -1305,6 +1378,7 @@ function createController() {
 
   function goToPly(targetPly) {
     if (!state.initialized) return;
+    cancelAutoSwitch();
     const wasExploring = state.resumeNode || state.variationStore.isExploring();
     state.resumeNode = null;
     if (wasExploring) state.variationStore.returnToMainline(targetPly);
@@ -1340,7 +1414,7 @@ function createController() {
       buildMoveList(payload.game);
       state.summaryEls = buildReviewSummary();
       state.renderedStatsKey = '';
-      setActiveTab('moves');
+      setActiveTab('summary', { fromAuto: true });
       els.loadingView.hidden = true;
       els.errorView.hidden = true;
       els.app.hidden = false;
@@ -1376,16 +1450,13 @@ function createController() {
   els.tabSummary?.addEventListener('click', () => setActiveTab('summary'));
   els.summaryStrip?.addEventListener('click', () => setActiveTab('summary'));
 
-  const dockTabsEl = els.tabMoves?.parentElement;
-  dockTabsEl?.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      e.stopPropagation();
-      setActiveTab(state.activeTab === 'moves' ? 'summary' : 'moves', { focus: true });
-    }
-  });
+  const stopAutoOnStatsInteraction = () => cancelAutoSwitch();
+  els.panelSummary?.addEventListener('pointerdown', stopAutoOnStatsInteraction);
+  els.panelSummary?.addEventListener('wheel', stopAutoOnStatsInteraction, { passive: true });
+  els.panelSummary?.addEventListener('keydown', stopAutoOnStatsInteraction);
 
   window.addEventListener('pagehide', () => {
+    cancelAutoSwitch();
     themeController.destroy();
     variationScheduler.dispose();
   });
@@ -1465,6 +1536,7 @@ function createController() {
       }
     } catch (err) {
       state.failed = true;
+      cancelAutoSwitch();
       if (state.updateRaf) {
         cancelAnimationFrame(state.updateRaf);
         state.updateRaf = 0;
