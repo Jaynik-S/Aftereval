@@ -6,6 +6,8 @@
   "private": true,
   "scripts": {
     "build": "node scripts/build.js",
+    "package": "node scripts/package.js",
+    "store-assets": "npm run build && node scripts/store-assets.js",
     "test": "node --test test/*.test.js",
     "smoke": "npm run build && node scripts/smoke.js",
     "typecheck": "tsc -p jsconfig.json"
