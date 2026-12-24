@@ -185,6 +185,7 @@ describe('createArchiveClient', () => {
     ];
 
     const client = createArchiveClient({
+      now: () => Date.UTC(2026, 11, 24),
       fetchImpl: async (url) => {
         requested.push(url);
         if (url.endsWith('/games/archives')) {
@@ -211,8 +212,8 @@ describe('createArchiveClient', () => {
     const result = await client.fetchRecentGames('Alice', { limit: 10, maxMonths: 3 });
 
     assert.deepEqual(requested, [
-      'https://api.chess.com/pub/player/alice/games/archives',
       'https://api.chess.com/pub/player/alice/games/2026/12',
+      'https://api.chess.com/pub/player/alice/games/archives',
       'https://api.chess.com/pub/player/alice/games/2026/11',
     ]);
     assert.equal(result.games.length, 10);
@@ -220,6 +221,118 @@ describe('createArchiveClient', () => {
       result.games.map((g) => g.id),
       ['204', '203', '201', '107', '106', '105', '104', '103', '102', '101']
     );
+    assert.deepEqual(result.checkedMonths, [
+      'https://api.chess.com/pub/player/alice/games/2026/12',
+      'https://api.chess.com/pub/player/alice/games/2026/11',
+    ]);
+    assert.deepEqual(result.archiveUrls, [
+      'https://api.chess.com/pub/player/alice/games/2026/12',
+      'https://api.chess.com/pub/player/alice/games/2026/11',
+      'https://api.chess.com/pub/player/alice/games/2026/10',
+    ]);
+    assert.equal(result.monthGames.has('https://api.chess.com/pub/player/alice/games/2026/12'), true);
+    assert.equal(result.monthGames.has('https://api.chess.com/pub/player/alice/games/2026/11'), true);
+  });
+
+  const base = 'https://api.chess.com/pub/player/alice/games/';
+  const jan = base + '2027/01';
+  const dec = base + '2026/12';
+  const nov = base + '2026/11';
+  const index = base + 'archives';
+
+  function fixture(responses) {
+    const requests = [];
+    const client = createArchiveClient({
+      now: () => Date.UTC(2027, 0, 1, 0, 0, 1),
+      fetchImpl: async (url, init) => {
+        requests.push(url);
+        assert.equal(init.cache, 'no-store');
+        assert.ok(responses[url], 'Unexpected URL: ' + url);
+        return responses[url];
+      },
+    });
+    return { client, requests };
+  }
+
+  it('skips the index for a full current month, retaining games beyond the display limit', async () => {
+    const games = Array.from({ length: 12 }, (_, i) => makeGame(i + 1));
+    const { client, requests } = fixture({ [jan]: jsonResponse({ games }) });
+    const result = await client.fetchRecentGames('Alice');
+    assert.deepEqual(requests, [jan]);
+    assert.equal(result.games.length, 10);
+    assert.deepEqual(result.archiveUrls, [jan]);
+    assert.deepEqual(result.checkedMonths, [jan]);
+    assert.equal(result.monthGames.get(jan).length, 12);
+  });
+
+  it('shows current games before fetching a stale index and respects the month budget', async () => {
+    const { client, requests } = fixture({
+      [jan]: jsonResponse({ games: [makeGame(3)] }),
+      [index]: jsonResponse({ archives: [nov, dec] }),
+      [dec]: jsonResponse({ games: [makeGame(2)] }),
+    });
+    let shown;
+    const result = await client.fetchRecentGames('alice', {
+      maxMonths: 2,
+      onCurrentMonth(games) {
+        assert.deepEqual(requests, [jan]);
+        shown = games.map(g => g.id);
+      },
+    });
+    assert.deepEqual(shown, ['3']);
+    assert.deepEqual(requests, [jan, index, dec]);
+    assert.deepEqual(result.archiveUrls, [jan, dec, nov]);
+    assert.deepEqual(result.games.map(g => g.id), ['3', '2']);
+    requests.length = 0;
+    await client.fetchRecentGames('alice', { maxMonths: 1 });
+    assert.deepEqual(requests, [jan]);
+  });
+
+  it('falls back across UTC year rollover without refetching empty or missing months', async () => {
+    for (const status of [200, 404]) {
+      const { client, requests } = fixture({
+        [jan]: jsonResponse({ games: [] }, { status }),
+        [index]: jsonResponse({ archives: [jan, dec, nov] }),
+        [dec]: jsonResponse({ games: [makeGame(42)] }),
+        [nov]: jsonResponse({ games: [makeGame(41)] }),
+      });
+      const result = await client.fetchRecentGames('alice', { maxMonths: 2 });
+      assert.deepEqual(requests, status === 404 ? [jan, index, dec, nov] : [jan, index, dec]);
+      assert.deepEqual(result.games.map(g => g.id), status === 404 ? ['42', '41'] : ['42']);
+    }
+  });
+
+  it('keeps current results if older history fails, and surfaces rate limits without results', async () => {
+    const limited = jsonResponse({}, { status: 429, headers: { 'Retry-After': '3' } });
+    for (const fallback of [
+      { [index]: jsonResponse({}, { status: 500 }) },
+      { [index]: jsonResponse({ archives: [dec] }), [dec]: limited },
+    ]) {
+      const { client } = fixture({ [jan]: jsonResponse({ games: [makeGame(77)] }), ...fallback });
+      assert.deepEqual((await client.fetchRecentGames('alice')).games.map(g => g.id), ['77']);
+    }
+    for (const first of [limited, jsonResponse({ games: [] })]) {
+      const { client } = fixture({ [jan]: first, [index]: limited });
+      await assert.rejects(() => client.fetchRecentGames('alice'),
+        err => err instanceof ArchiveError && err.code === 'RATE_LIMITED' && err.retryAfterMs === 3000);
+    }
+  });
+
+  it('finds only the exact type and id in the detected UTC month', async () => {
+    const { client, requests } = fixture({
+      [dec]: jsonResponse({ games: [makeGame(555), makeGame(777, { url: 'https://www.chess.com/game/daily/777' })] }),
+      [nov]: jsonResponse({}, { status: 404 }),
+    });
+    const find = (path, at = Date.UTC(2026, 11, 31, 23, 59, 59)) =>
+      client.findPendingGame({ username: 'Alice', url: 'https://www.chess.com/' + path, at });
+    assert.equal((await find('live/game/555?tab=review')).type, 'live');
+    assert.equal((await find('daily/game/777')).type, 'daily');
+    assert.equal(await find('game/daily/555'), null);
+    assert.equal(await find('game/live/999'), null);
+    assert.equal(await find('game/live/555', Date.UTC(2026, 10, 30)), null);
+    assert.equal(await find('game/live/555', 0), null);
+    assert.equal(await find('play'), null);
+    assert.deepEqual(requests, [dec, dec, dec, dec, nov]);
   });
 
   it('serializes concurrent requests so only one fetch is in flight at a time', async () => {

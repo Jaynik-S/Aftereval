@@ -124,6 +124,14 @@ function getUtcYearMonthKey(timestampMs) {
   return date.getUTCFullYear() * 100 + (date.getUTCMonth() + 1);
 }
 
+function buildMonthArchiveUrl(username, timestampMs) {
+  const monthKey = getUtcYearMonthKey(timestampMs);
+  if (!monthKey) return null;
+  const year = Math.floor(monthKey / 100);
+  const month = String(monthKey % 100).padStart(2, '0');
+  return `${API_BASE}/player/${username}/games/${year}/${month}`;
+}
+
 function parseRetryAfterMs(headerValue, nowMs) {
   if (!headerValue || typeof headerValue !== 'string') {
     return DEFAULT_RETRY_AFTER_MS;
@@ -436,14 +444,13 @@ export function createArchiveClient(options = {}) {
       ? opts.maxMonths
       : DEFAULT_MAX_MONTHS;
 
-    const archiveUrls = await fetchArchives(username);
     const seen = new Set();
     const games = [];
     const monthGames = new Map();
     const checkedMonths = [];
+    const archiveUrls = [];
 
-    for (const archiveUrl of archiveUrls.slice(0, maxMonths)) {
-      const entries = await fetchMonthGames(archiveUrl, username);
+    function addEntries(archiveUrl, entries) {
       checkedMonths.push(archiveUrl);
       monthGames.set(archiveUrl, entries);
       for (const game of entries) {
@@ -454,8 +461,30 @@ export function createArchiveClient(options = {}) {
         seen.add(key);
         games.push(game);
       }
-      if (games.length >= limit) {
-        break;
+    }
+
+    const currentMonthUrl = buildMonthArchiveUrl(username, now());
+    if (currentMonthUrl) {
+      try {
+        addEntries(currentMonthUrl, await fetchMonthGames(currentMonthUrl, username));
+        archiveUrls.push(currentMonthUrl);
+      } catch (err) {
+        if (err.code !== 'NOT_FOUND') throw err;
+      }
+    }
+
+    if (games.length < limit && checkedMonths.length < maxMonths) {
+      // Show current games before waiting on optional older history.
+      if (games.length) opts.onCurrentMonth?.(games.slice());
+      try {
+        const older = (await fetchArchives(username)).filter(url => url !== currentMonthUrl);
+        archiveUrls.push(...older);
+        for (const url of older) {
+          if (games.length >= limit || checkedMonths.length >= maxMonths) break;
+          addEntries(url, await fetchMonthGames(url, username));
+        }
+      } catch (err) {
+        if (!games.length) throw err;
       }
     }
 
@@ -467,6 +496,21 @@ export function createArchiveClient(options = {}) {
       archiveUrls,
       monthGames,
     };
+  }
+
+  async function findPendingGame(pending) {
+    const target = parseChessComGameUrl(pending?.url);
+    if (!target || !pending.username) return null;
+    const username = normalizeUsername(pending.username);
+    const archiveUrl = buildMonthArchiveUrl(username, pending.at);
+    if (!archiveUrl) return null;
+    try {
+      const entries = await fetchMonthGames(archiveUrl, username);
+      return entries.find(game => gameKey(game) === gameKey(target)) ?? null;
+    } catch (err) {
+      if (err.code === 'NOT_FOUND') return null;
+      throw err;
+    }
   }
 
   async function findGameByUrl(rawUsername, targetUrl, opts = {}) {
@@ -545,5 +589,6 @@ export function createArchiveClient(options = {}) {
     fetchMonthGames,
     fetchRecentGames,
     findGameByUrl,
+    findPendingGame,
   };
 }
