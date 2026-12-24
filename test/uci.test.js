@@ -52,6 +52,25 @@ test('compares only paired MultiPV lines when a deeper iteration is interrupted'
   })
 })
 
+test('captures multi-move PV arrays when Stockfish emits continuations', async t => {
+  const { engine, worker } = engineFixture(t)
+  await engine.ready
+  const result = engine.search('position startpos', { turn: 'w', movetime: 60 })
+  await Promise.resolve()
+  worker.emit('info depth 8 multipv 1 score cp 35 pv e2e4 e7e5 g1f3 b8c6 f1b5')
+  worker.emit('info depth 8 multipv 2 score cp 20 pv d2d4 d7d5')
+  worker.emit('bestmove e2e4 ponder e7e5')
+  assert.deepEqual(await result, {
+    best: 'e2e4',
+    cp: 35,
+    mate: null,
+    pv: ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'],
+    second: 20,
+    secondBest: 'd2d4',
+    secondMate: null,
+  })
+})
+
 test('does not give an unscored final move the score of a different candidate', async t => {
   const { engine, worker } = engineFixture(t)
   await engine.ready

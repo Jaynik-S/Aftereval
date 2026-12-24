@@ -72,12 +72,12 @@ export function createVariationStore(game) {
     return node;
   }
 
-  function playMove(mainPly, input) {
+  function playMove(mainPly, input, { forceBranch = false } = {}) {
     const pos = getCurrentPosition(mainPly);
     const move = pos.legalMoves.find(m =>
       m.from === input?.from && m.to === input.to && m.promotion === input.promotion);
     if (!move) return { ok: false, reason: 'illegal-move' };
-    if (!active && game.moves[mainPly]?.lan === move.lan) {
+    if (!active && !forceBranch && game.moves[mainPly]?.lan === move.lan) {
       return { ok: true, kind: 'mainline', ply: mainPly + 1 };
     }
     const { anchorPly } = pos;

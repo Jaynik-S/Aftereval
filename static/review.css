@@ -1361,6 +1361,151 @@ body {
   font-weight: 800;
 }
 
+/* Tactical Continuation Show & Playback Controls inside Move Card */
+.move-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.move-card--exploring .move-card-actions {
+  border-top-color: var(--explore-border);
+}
+
+.show-actions-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+.show-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+
+.show-btn:hover {
+  background: var(--accent-soft-strong);
+}
+
+.show-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.show-btn--punish {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.show-btn--punish:hover {
+  background: var(--bg-surface-hover);
+}
+
+.show-btn-icon {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.playback-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--explore-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.playback-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--explore-accent);
+  flex-shrink: 0;
+}
+
+.playback-dot--playing {
+  animation: pulse 1.1s ease-in-out infinite;
+}
+
+.playback-dot--ended {
+  background: var(--accent);
+}
+
+.playback-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.playback-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid var(--explore-border);
+  background: var(--explore-bg);
+  color: var(--explore-text-strong);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 110ms ease, border-color 110ms ease;
+}
+
+.playback-btn:hover {
+  background: var(--explore-bg-hover);
+  border-color: var(--explore-border-strong);
+}
+
+.playback-btn:focus-visible {
+  outline: 2px solid var(--explore-accent);
+  outline-offset: 1px;
+}
+
+.playback-btn--quiet {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.playback-btn--quiet:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
 /* Variation Panel */
 .variation-panel {
   margin: 0 16px 10px;

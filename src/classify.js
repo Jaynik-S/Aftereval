@@ -27,7 +27,7 @@ export function isValidScore(score) {
 }
 
 export function normalizeScore(score) {
-  return {
+  const normalized = {
     ...score,
     cp: score.cp,
     mate: Number.isFinite(score.mate) ? score.mate : null,
@@ -36,6 +36,14 @@ export function normalizeScore(score) {
     secondBest: typeof score.secondBest === 'string' && score.secondBest ? score.secondBest : null,
     secondMate: Number.isFinite(score.secondMate) ? score.secondMate : null,
   }
+  if (Array.isArray(score.pv)) {
+    const pv = score.pv.filter(
+      (m) => typeof m === 'string' && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m)
+    )
+    if (pv.length > 1) normalized.pv = pv
+    else delete normalized.pv
+  }
+  return normalized
 }
 
 export function hasUsableScores(scores, game) {

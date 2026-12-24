@@ -20,6 +20,10 @@ import {
   formatAccuracy,
   formatRating,
 } from './stats.js';
+import {
+  createLinePlayer,
+  getContinuationActions,
+} from './continuation.js';
 
 const PHASE_LABELS = {
   opening: 'Opening',
@@ -132,6 +136,7 @@ function createController() {
     moveCardTitle: document.getElementById('move-card-title'),
     moveCardEval: document.getElementById('move-card-eval'),
     moveCardDetail: document.getElementById('move-card-detail'),
+    moveCardActions: document.getElementById('move-card-actions'),
 
     variationPanel: document.getElementById('variation-panel'),
     variationStatus: document.getElementById('variation-status'),
@@ -190,7 +195,60 @@ function createController() {
     renderedStatsKey: '',
     stats: null,
     summaryEls: null,
+    actionsKey: '',
   };
+
+  function createActionSvg(kind) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 12 12');
+    svg.setAttribute('class', 'show-btn-icon');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    if (kind === 'play') {
+      path.setAttribute('d', 'M3 2.2L10 6L3 9.8Z');
+      path.setAttribute('fill', 'currentColor');
+    } else if (kind === 'pause') {
+      path.setAttribute('d', 'M3 2.2h2.2v7.6H3zM6.8 2.2H9v7.6H6.8z');
+      path.setAttribute('fill', 'currentColor');
+    } else if (kind === 'stop') {
+      path.setAttribute('d', 'M2.8 2.8h6.4v6.4H2.8z');
+      path.setAttribute('fill', 'currentColor');
+    } else if (kind === 'replay') {
+      path.setAttribute('d', 'M9.6 6A3.6 3.6 0 1 1 8.5 3.4M9.6 1.8v2.4H7.2');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', 'currentColor');
+      path.setAttribute('stroke-width', '1.4');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+    }
+    svg.appendChild(path);
+    return svg;
+  }
+
+  const linePlayer = createLinePlayer({
+    playStep: ({ anchorPly, uci, isFirst }) => {
+      if (!state.initialized || !state.variationStore) return { ok: false };
+      const parsed = parseUci(uci);
+      if (!parsed) return { ok: false };
+      if (isFirst) {
+        state.variationStore.returnToMainline(anchorPly);
+        state.resumeNode = null;
+        state.ply = anchorPly;
+      }
+      const res = state.variationStore.playMove(anchorPly, parsed, { forceBranch: true });
+      if (!res.ok) return { ok: false };
+      state.resumeNode = null;
+      if (state.activeTab !== 'moves') {
+        setActiveTab('moves');
+      }
+      renderAll({ scrollMoves: false });
+      return { ok: true, terminal: Boolean(res.node?.terminal) };
+    },
+    onStateChange: () => {
+      if (!state.initialized || !state.variationStore) return;
+      renderMoveCardActions(state.variationStore.getCurrentPosition(state.ply));
+    },
+  });
 
   function getMaxPly() {
     if (!state.game) return 0;
@@ -562,6 +620,136 @@ function createController() {
     }
   }
 
+  function renderMoveCardActions(pos = null) {
+    const container = els.moveCardActions;
+    if (!container || !state.game) return;
+
+    if (pos?.isExploring) {
+      const pb = linePlayer.getState();
+      if (pb.status === 'idle') {
+        if (state.actionsKey !== 'hidden') {
+          state.actionsKey = 'hidden';
+          container.hidden = true;
+          container.textContent = '';
+        }
+        return;
+      }
+
+      const key = `pb:${pb.status}:${pb.titleLabel}:${pb.currentStep}/${pb.totalSteps}:${pb.waitingForExtension ? 1 : 0}`;
+      if (key === state.actionsKey) return;
+      state.actionsKey = key;
+
+      container.textContent = '';
+      container.hidden = false;
+
+      const statusWrap = document.createElement('span');
+      statusWrap.className = 'playback-status';
+      const dot = document.createElement('span');
+      dot.className = `playback-dot${
+        pb.status === 'playing'
+          ? ' playback-dot--playing'
+          : pb.status === 'ended'
+            ? ' playback-dot--ended'
+            : ''
+      }`;
+      dot.setAttribute('aria-hidden', 'true');
+      const statusText = document.createElement('span');
+      if (pb.waitingForExtension) {
+        statusText.textContent = `${pb.titleLabel} · Loading…`;
+      } else if (pb.status === 'paused') {
+        statusText.textContent = `Paused · ${pb.currentStep}/${pb.totalSteps}`;
+      } else if (pb.status === 'ended') {
+        statusText.textContent = `${pb.titleLabel} · Done (${pb.totalSteps})`;
+      } else {
+        statusText.textContent = `${pb.titleLabel} · ${pb.currentStep}/${pb.totalSteps}`;
+      }
+      statusWrap.appendChild(dot);
+      statusWrap.appendChild(statusText);
+      container.appendChild(statusWrap);
+
+      const controls = document.createElement('div');
+      controls.className = 'playback-controls';
+
+      const makeBtn = (iconKind, text, onClick, { quiet = false, actionName = '' } = {}) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `playback-btn${quiet ? ' playback-btn--quiet' : ''}`;
+        if (actionName) btn.dataset.playbackAction = actionName;
+        btn.appendChild(createActionSvg(iconKind));
+        const span = document.createElement('span');
+        span.textContent = text;
+        btn.appendChild(span);
+        btn.addEventListener('click', onClick);
+        return btn;
+      };
+
+      if (pb.status === 'playing') {
+        controls.appendChild(makeBtn('pause', 'Pause', () => linePlayer.pause(), { actionName: 'pause' }));
+        controls.appendChild(makeBtn('stop', 'Stop', () => linePlayer.stop(), { quiet: true, actionName: 'stop' }));
+      } else if (pb.status === 'paused') {
+        controls.appendChild(makeBtn('play', 'Resume', () => linePlayer.resume(), { actionName: 'resume' }));
+        controls.appendChild(makeBtn('replay', 'Replay', () => linePlayer.replay(), { quiet: true, actionName: 'replay' }));
+        controls.appendChild(makeBtn('stop', 'Stop', () => linePlayer.stop(), { quiet: true, actionName: 'stop' }));
+      } else if (pb.status === 'ended') {
+        controls.appendChild(makeBtn('replay', 'Replay', () => linePlayer.replay(), { actionName: 'replay' }));
+        controls.appendChild(makeBtn('stop', 'Dismiss', () => linePlayer.stop(), { quiet: true, actionName: 'stop' }));
+      }
+
+      container.appendChild(controls);
+      return;
+    }
+
+    // Mainline position: compute eligible non-trivial Show actions
+    const moveIdx = state.ply - 1;
+    const actions = moveIdx >= 0
+      ? getContinuationActions(state.game, state.scores, state.labels, moveIdx)
+      : [];
+
+    if (actions.length === 0) {
+      if (state.actionsKey !== 'hidden') {
+        state.actionsKey = 'hidden';
+        container.hidden = true;
+        container.textContent = '';
+      }
+      return;
+    }
+
+    const key = `ml:${moveIdx}:${state.statsVersion}:${actions.map((a) => `${a.kind}:${a.moves.join(',')}`).join('|')}`;
+    if (key === state.actionsKey) return;
+    state.actionsKey = key;
+
+    container.textContent = '';
+    container.hidden = false;
+
+    const group = document.createElement('div');
+    group.className = 'show-actions-group';
+
+    for (const action of actions) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `show-btn show-btn--${action.kind}`;
+      btn.dataset.showKind = action.kind;
+      btn.dataset.anchorPly = String(action.anchorPly);
+      btn.title =
+        action.kind === 'best'
+          ? 'Auto-play the best continuation from before this move'
+          : action.kind === 'punish'
+            ? 'Auto-play how the opponent punishes this move'
+            : 'Auto-play the tactical continuation';
+      btn.appendChild(createActionSvg('play'));
+      const span = document.createElement('span');
+      span.textContent = action.buttonLabel;
+      btn.appendChild(span);
+      btn.addEventListener('click', () => {
+        cancelAutoSwitch();
+        linePlayer.start(action);
+      });
+      group.appendChild(btn);
+    }
+
+    container.appendChild(group);
+  }
+
   function formatAnchorLabel(anchorPly) {
     if (anchorPly <= 0) return 'Start';
     const move = state.game?.moves?.[anchorPly - 1];
@@ -808,6 +996,10 @@ function createController() {
     if (cached) {
       variationScheduler.cancel();
       state.varEval = { key, score: cached, pending: false, error: null };
+      if (linePlayer.isActive()) {
+        const pv = Array.isArray(cached.pv) ? cached.pv : cached.best ? [cached.best] : [];
+        linePlayer.supplyExtension(pv, { mate: cached.mate ?? null });
+      }
       return;
     }
 
@@ -827,6 +1019,10 @@ function createController() {
         const cur = state.variationStore?.getCurrentPosition(state.ply);
         if (!cur?.isExploring || cur.uciPosition !== key) return;
         state.varEval = { key, score, pending: false, error: null };
+        if (linePlayer.isActive()) {
+          const pv = Array.isArray(score?.pv) ? score.pv : score?.best ? [score.best] : [];
+          linePlayer.supplyExtension(pv, { mate: score?.mate ?? null });
+        }
         renderAll({ scrollMoves: false });
       },
       onError: (err) => {
@@ -838,6 +1034,9 @@ function createController() {
           pending: false,
           error: err?.message || 'Engine error',
         };
+        if (linePlayer.isActive()) {
+          linePlayer.supplyExtension([]);
+        }
         renderAll({ scrollMoves: false });
       },
     });
@@ -1292,6 +1491,7 @@ function createController() {
     renderStatus();
     renderSummary();
     renderMoveCard(pos);
+    renderMoveCardActions(pos);
     syncMoveList(scrollMoves, pos);
     renderNavButtons(pos);
     graph.update({
@@ -1308,6 +1508,7 @@ function createController() {
     const res = state.variationStore.playMove(state.ply, move);
     if (!res.ok) return;
     cancelAutoSwitch();
+    linePlayer.cancel();
     state.resumeNode = null;
     if (res.kind === 'mainline') {
       state.ply = res.ply;
@@ -1318,12 +1519,14 @@ function createController() {
   }
 
   function selectVariationNode(nodeId) {
+    linePlayer.cancel();
     if (!state.variationStore.selectNode(nodeId)) return;
     state.resumeNode = null;
     renderAll();
   }
 
   function returnToMainline() {
+    linePlayer.cancel();
     const { ply } = state.variationStore.returnToMainline(state.ply);
     state.resumeNode = null;
     state.ply = ply;
@@ -1332,6 +1535,7 @@ function createController() {
 
   function stepPrev() {
     cancelAutoSwitch();
+    linePlayer.cancel();
     const store = state.variationStore;
     if (!store?.isExploring()) return goToPly(state.ply - 1);
     const res = store.stepBack(state.ply);
@@ -1346,6 +1550,7 @@ function createController() {
 
   function stepNext() {
     cancelAutoSwitch();
+    linePlayer.cancel();
     if (state.resumeNode) return selectVariationNode(state.resumeNode);
     if (!state.variationStore?.isExploring()) return goToPly(state.ply + 1);
     if (!state.variationStore.stepForward().atEnd) renderAll();
@@ -1353,12 +1558,14 @@ function createController() {
 
   function stepFirst() {
     cancelAutoSwitch();
+    linePlayer.cancel();
     if (state.variationStore?.isExploring()) return returnToMainline();
     goToPly(0);
   }
 
   function stepLast() {
     cancelAutoSwitch();
+    linePlayer.cancel();
     if (state.resumeNode) {
       state.variationStore.selectNode(state.resumeNode);
       state.resumeNode = null;
@@ -1370,6 +1577,7 @@ function createController() {
 
   function stepSibling(delta) {
     if (!state.initialized || !state.variationStore?.isExploring()) return;
+    linePlayer.cancel();
     const res = state.variationStore.stepSibling(delta);
     if (res.moved) {
       renderAll({ scrollMoves: false });
@@ -1379,6 +1587,7 @@ function createController() {
   function goToPly(targetPly) {
     if (!state.initialized) return;
     cancelAutoSwitch();
+    linePlayer.cancel();
     const wasExploring = state.resumeNode || state.variationStore.isExploring();
     state.resumeNode = null;
     if (wasExploring) state.variationStore.returnToMainline(targetPly);
@@ -1457,6 +1666,7 @@ function createController() {
 
   window.addEventListener('pagehide', () => {
     cancelAutoSwitch();
+    linePlayer.cancel();
     themeController.destroy();
     variationScheduler.dispose();
   });

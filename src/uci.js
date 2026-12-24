@@ -1,11 +1,24 @@
+const UCI_MOVE_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/
+const MAX_PV_MOVES = 12
+
 // One transport per worker, owned only by the review page. All scores are white POV.
 export function parseScore(line, turn) {
   const score = line.match(/\bscore (cp|mate) (-?\d+)\b/)
-  const best = line.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)\b/)?.[1]
-  if (!best || !score || /\b(upperbound|lowerbound)\b/.test(line)) return null
+  const pvMatch = line.match(/\bpv (.+)$/)
+  if (!pvMatch || !score || /\b(upperbound|lowerbound)\b/.test(line)) return null
+  const pvMoves = []
+  for (const token of pvMatch[1].trim().split(/\s+/)) {
+    if (!UCI_MOVE_RE.test(token)) break
+    pvMoves.push(token)
+    if (pvMoves.length >= MAX_PV_MOVES) break
+  }
+  const best = pvMoves[0]
+  if (!best) return null
   const value = Number(score[2]) * (turn === 'w' ? 1 : -1)
   const mate = score[1] === 'mate' ? value : null
-  return { best, mate, cp: mate === null ? value : Math.sign(mate) * 10000 }
+  const out = { best, mate, cp: mate === null ? value : Math.sign(mate) * 10000 }
+  if (pvMoves.length > 1) out.pv = pvMoves
+  return out
 }
 
 // Stockfish may finish partway through a MultiPV iteration. Only compare lines

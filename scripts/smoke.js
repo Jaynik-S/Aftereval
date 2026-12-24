@@ -234,6 +234,22 @@ try {
   assert.equal(await liveReview.locator('.board-badge svg').count(), 1)
   console.log('Concurrent exploration during full-game analysis and Forced badge OK')
 
+  // Verify Chess.com-style Show / Play tactical continuation on Opera Game 16. Qb8+ (ply 31)
+  await liveReview.click('.move-btn[data-ply="31"]')
+  const showBtn = liveReview.locator('.show-btn').first()
+  await showBtn.waitFor()
+  await liveReview.screenshot({ path: 'test-output/show-btn-opera.png' })
+  await showBtn.click()
+  await liveReview.locator('.playback-status').waitFor()
+  await liveReview.waitForFunction(() =>
+    document.querySelector('.playback-status')?.textContent?.includes('Done'), null, { timeout: 6000 })
+  assert.match(await liveReview.innerText('#move-card-detail'), /Checkmate/)
+  assert.equal(await liveReview.locator('#graph-container').isVisible(), true)
+  await liveReview.screenshot({ path: 'test-output/show-playback-opera.png' })
+  await liveReview.click('#btn-return-mainline')
+  assert.equal(await liveReview.locator('#btn-return-mainline').isVisible(), false)
+  console.log('Tactical Show / Play continuation, auto-play to mate, and branch return OK')
+
   // Verify 5-theme persistence, zero-FOUC reload, and live sync between popup and review tab
   const themePopup = await popup()
   await themePopup.waitForSelector('#theme-select')
