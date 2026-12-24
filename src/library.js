@@ -1,6 +1,7 @@
 import { parseGame } from './game.js'
+import { DEFAULT_RECENT_LIMIT, gameUrlsMatch, parseChessComGameUrl } from './archive.js'
 
-// Keep PGNs out of tab URLs. Only completed reviews survive a browser restart.
+// Keep PGNs out of tab URLs. Imports are available even before analysis finishes.
 const local = chrome.storage.local
 const session = chrome.storage.session
 const prefix = 'review:'
@@ -49,13 +50,72 @@ export async function openSaved(id, key) {
   }
 }
 
-export async function openPgn(pgn, url = '', pendingKey) {
-  pgn = pgn.trim()
-  parseGame(pgn)
+async function stageReview(pgn, url) {
   const bytes = new TextEncoder().encode(pgn)
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   const id = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('')
   const key = prefix + id
   if (!(await local.get(key))[key]) await session.set({ [key]: { pgn, url } })
-  await openSaved(id, pendingKey)
+  return id
+}
+
+export async function preparePgn(pgn, url) {
+  parseGame(pgn)
+  return stageReview(pgn.trim(), url)
+}
+
+export async function prepareImport(pgn, pending = null) {
+  pgn = pgn.trim()
+  const game = parseGame(pgn)
+  const { headers, white, black, result } = game
+  const link = parseChessComGameUrl(headers.Link) || parseChessComGameUrl(headers.Site)
+  const url = link?.canonicalUrl || ''
+  if (link && parseChessComGameUrl(pending?.url) && !gameUrlsMatch(url, pending.url)) {
+    throw Error('This PGN belongs to a different game. Copy the detected game or import separately with + Paste PGN.')
+  }
+  const reviewId = await stageReview(pgn, url)
+  const imported = { reviewId, pgn, url, white, black, result, endTime: Date.now(),
+    identity: link ? null : gameIdentity(game) }
+  // Two review tabs can import concurrently. Keep a small, independent recent list.
+  await navigator.locks.request('recent-imports', async () => {
+    const { imports = [] } = await local.get('imports')
+    const rest = (Array.isArray(imports) ? imports : []).filter(item =>
+      item.reviewId !== reviewId && !gameUrlsMatch(item.url, url) &&
+      !(imported.identity && imported.identity === item.identity))
+    await local.set({ imports: [imported, ...rest].slice(0, DEFAULT_RECENT_LIMIT) })
+  })
+  return reviewId
+}
+
+// Some exports omit Link. Require exact UTC start, players, result and mainline
+// before combining different PGN representations without a game ID.
+function gameIdentity({ headers, white, black, result, moves }) {
+  if (!/^\d{4}\.\d{2}\.\d{2}$/.test(headers.UTCDate) || !/^\d{2}:\d{2}:\d{2}$/.test(headers.UTCTime) ||
+      !headers.White || !headers.Black || headers.White === '?' || headers.Black === '?') return null
+  return JSON.stringify([headers.UTCDate, headers.UTCTime, white.name.toLowerCase(),
+    black.name.toLowerCase(), result, moves.map(move => move.lan)])
+}
+
+export function mergeRecent(imports, games) {
+  const remaining = new Set(imports)
+  const merged = games.map(game => {
+    let match = imports.find(item => gameUrlsMatch(item.url, game.url))
+    if (!match) match = imports.find(item => !item.url && item.pgn === game.pgn.trim())
+    if (!match && imports.some(item => item.identity && item.result === game.result &&
+        item.white.name.toLowerCase() === game.white.name.toLowerCase() &&
+        item.black.name.toLowerCase() === game.black.name.toLowerCase())) {
+      try {
+        const identity = gameIdentity(parseGame(game.pgn))
+        if (identity) match = imports.find(item => identity === item.identity)
+      } catch {
+        // A malformed archive PGN must not hide a valid local game.
+      }
+    }
+    if (!match) return game
+    remaining.delete(match)
+    // Retain the exact imported PGN so a change in clock annotations doesn't
+    // invalidate the existing review hash. Use archive metadata for the row.
+    return { ...game, reviewId: match.reviewId, pgn: match.pgn }
+  })
+  return [...remaining, ...merged].sort((a, b) => b.endTime - a.endTime).slice(0, DEFAULT_RECENT_LIMIT)
 }

@@ -1,6 +1,6 @@
 # Privacy Policy for Aftereval
 
-**Effective date:** December 23, 2026
+**Effective date:** December 24, 2026
 
 Aftereval is a local-first Chrome extension for reviewing completed standard chess games. It is designed to keep your data on your device.
 
@@ -21,8 +21,8 @@ A lightweight content script (`detect.js`) runs on `https://www.chess.com/*` and
 
 When a dialog is detected, `detect.js` sends only the page pathname (for example, `/game/live/123456789`) to the local background service worker. It **never** reads board positions from the DOM, move lists, player details, credentials, cookies, or page scripts, and it does not modify the page.
 
-### User-Pasted PGNs
-When you paste a PGN into the popup, it is validated and analyzed entirely inside your browser. PGNs are never uploaded to any server.
+### Imported PGNs
+Aftereval reads clipboard text only when you click **Analyze from clipboard**. You can also paste text directly or choose or drop a PGN file in the waiting review tab. Validation and analysis run entirely in your browser. Aftereval never uploads PGNs or clipboard contents.
 
 ## Local Storage
 
@@ -32,8 +32,10 @@ Aftereval stores data locally inside Chrome:
   - `username`: the optional Chess.com username you saved.
   - `theme`: your selected color theme ID.
   - `pending` and `lastFinish`: temporary markers used to show the finished-game badge and avoid duplicate notifications for the same game.
+  - `imports` holds up to 10 recently imported finished PGNs and their game metadata for the Recent list. These stay on this browser profile across username changes. Newer imports replace older ones.
   - `info:*` and `review:*`: metadata and analysis results for up to your 100 most recently completed game reviews so you can reopen them offline. Older entries beyond 100 are automatically removed.
 - **`chrome.storage.session`**:
+  - `waiting:*` holds the detected game's URL, timestamp, reminder key and optional username for a waiting review tab until review starts or the browser session ends.
   - Temporary handoff of an unanalyzed PGN/URL between the popup and the review tab (keeping PGNs out of tab URLs). It is removed once analysis is saved to `chrome.storage.local`, and session storage clears when the browser closes.
 - **Extension `localStorage`**:
   - `aftereval-theme`: a local mirror of your selected theme ID used during initial page load to prevent a flash of unstyled content.

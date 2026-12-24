@@ -38,9 +38,10 @@ try {
     contentType: 'text/html', body: '<div class="game-over-modal-component" hidden>Game over</div>',
   }))
   let offline = false
+  let published = []
   await context.route('https://api.chess.com/**', route => {
     if (offline) return route.abort('internetdisconnected')
-    const json = route.request().url() === base + 'archives' ? { archives: [archive] } : { games: [game] }
+    const json = route.request().url() === base + 'archives' ? { archives: [archive] } : { games: [...published, game] }
     return route.fulfill({ json })
   })
   const site = context.pages()[0]
@@ -210,7 +211,8 @@ try {
   assert.equal(await badge(), '✓')
   assert.equal(await popupCount(), 0)
   const paste = await popup()
-  await paste.getByRole('button', {name:'Check again'}).waitFor()
+  await paste.getByText(/not in your public archive/).waitFor()
+  await paste.getByRole('button', {name:'Open review'}).waitFor()
   assert.equal(await paste.getByRole('button', {name:'Analyze', exact:true}).count(), 0)
   await paste.getByText('Dismiss', {exact:true}).click()
   await paste.locator('#pending-section').waitFor({state:'hidden'})
@@ -318,6 +320,72 @@ try {
   await tab.reload()
   assert.equal(await tab.evaluate(() => document.documentElement.dataset.theme), 'archival-linen')
   console.log('5-theme switching, persistence, reload and live sync OK')
+
+  const waitingUrl = 'https://www.chess.com/game/live/999888'
+  const copied = '[Link "' + waitingUrl + '"]\n[White "Fischer"]\n[Black "NewOpponent"]\n\n1. e4 e5 1-0'
+  async function waitingTab(url) {
+    await sw.evaluate(url => chrome.storage.local.set({ pending: {
+      key: crypto.randomUUID(), at: Date.now(), url,
+    } }), url)
+    const menu = await popup()
+    await menu.getByText(/not in your public archive/).waitFor()
+    await menu.screenshot({ path: 'test-output/menu-waiting.png' })
+    const next = context.waitForEvent('page')
+    await menu.getByRole('button', {name:'Open review'}).click()
+    const page = await next
+    await page.waitForSelector('#waiting-retry-btn')
+    return page
+  }
+  const beforeImport = workers
+  const waiting = await waitingTab(waitingUrl)
+  await waiting.locator('#waiting-view .waiting-card').screenshot({path:'test-output/waiting.png'})
+  await waiting.fill('#waiting-pgn-input', '1. e4 *')
+  await waiting.click('#waiting-pgn-submit')
+  await waiting.waitForSelector('#waiting-error')
+  await waiting.locator('#waiting-file-input').setInputFiles({
+    name: 'other.pgn', mimeType: 'text/plain', buffer: Buffer.from(copied.replace('999888','123456')),
+  })
+  await waiting.getByText(/different game/).waitFor()
+  assert.equal(workers, beforeImport)
+  // Stub clipboard contents without reading or overwriting the host clipboard.
+  await waiting.evaluate(pgn => { navigator.clipboard.readText = async () => pgn }, copied)
+  await waiting.click('#waiting-clipboard-btn')
+  await waiting.getByText('Complete', {exact:true}).waitFor()
+  assert.match(waiting.url(), /review\.html#[a-f0-9]{64}$/)
+  assert.equal(await sw.evaluate(async () => (await chrome.storage.local.get('pending')).pending), undefined)
+  const imported = await popup()
+  await imported.locator('#recent-content').getByText('vs NewOpponent').waitFor()
+  published = [{ ...game, url: waitingUrl, end_time: Math.floor(Date.now()/1000),
+    pgn: copied.replace('e4', 'e4 {comment}'), black: { ...game.black, username: 'NewOpponent' } }]
+  await imported.click('#refresh-btn')
+  await imported.waitForSelector('#refresh-btn:enabled')
+  assert.equal(await imported.locator('#recent-content').getByText('vs NewOpponent').count(), 1)
+  assert.equal(await imported.locator('#recent-content').getByText('Imported', {exact:true}).count(),
+    (await sw.evaluate(async () => (await chrome.storage.local.get('imports')).imports.length)) - 1)
+  const late = await waitingTab(waitingUrl.replace('999888','999889'))
+  await late.fill('#waiting-pgn-input', '1. d4')
+  published = [{ ...published[0], url: waitingUrl.replace('999888','999889'), pgn: copied.replace('999888','999889') }]
+  await late.click('#waiting-retry-btn')
+  await late.waitForSelector('#waiting-archive-open-btn')
+  assert.equal(await late.inputValue('#waiting-pgn-input'), '1. d4')
+  await late.click('#waiting-archive-open-btn')
+  await late.getByText('Complete', {exact:true}).waitFor()
+  console.log('Waiting review, invalid inputs, clipboard, Recent deduplication and late archive handoff OK')
+
+  await sw.evaluate(() => chrome.storage.local.remove('username'))
+  const localOnly = await popup()
+  await localOnly.locator('#recent-content').getByText('NewOpponent').waitFor()
+  await localOnly.click('#paste-toggle')
+  await localOnly.evaluate(() => { navigator.clipboard.readText = async () => { throw Error('denied') } })
+  await localOnly.click('#pgn-clipboard')
+  await localOnly.getByText(/Clipboard access unavailable/).waitFor()
+  await localOnly.evaluate(pgn => { navigator.clipboard.readText = async () => pgn }, copied)
+  const fromClipboard = context.waitForEvent('page')
+  await localOnly.click('#pgn-clipboard')
+  const reopened = await fromClipboard
+  await reopened.getByText('Cached', {exact:true}).waitFor()
+  assert.equal(reopened.url(), waiting.url())
+  console.log('Username-free Recent, clipboard denial fallback and cached popup import OK')
 
   assert.deepEqual(errors, [])
   console.log('Review, navigation, chart, caching and paste OK')

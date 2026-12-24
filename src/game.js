@@ -32,6 +32,7 @@ export function parseGame(pgn, username = '') {
   const moves = history.map(({ from, to, color, san, lan, piece, captured, promotion }) =>
     ({ from, to, color, san, lan, piece, captured, promotion }))
   return {
+    headers: h,
     white, black, result, moves,
     orientation: black.name.toLowerCase() === username.toLowerCase() ? 'b' : 'w',
     fens: [DEFAULT_POSITION, ...history.map(move => move.after)],

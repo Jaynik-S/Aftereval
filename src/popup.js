@@ -5,11 +5,8 @@ import {
   normalizeUsername,
   parseChessComGameUrl,
 } from './archive.js';
-import { openPgn, openSaved, savedReviews } from './library.js';
+import { mergeRecent, openSaved, prepareImport, preparePgn, savedReviews } from './library.js';
 import { initTheme } from './theme.js';
-
-const RECENT_LIMIT = 10;
-const MAX_MONTHS = 3;
 
 const archiveClient = createArchiveClient();
 
@@ -37,6 +34,7 @@ const el = {
   pgnInput: /** @type {HTMLTextAreaElement} */ (document.getElementById('pgn-input')),
   pgnError: document.getElementById('pgn-error'),
   pgnCancel: document.getElementById('pgn-cancel'),
+  clipboard: document.getElementById('pgn-clipboard'),
   pgnSubmit: /** @type {HTMLButtonElement} */ (document.getElementById('pgn-submit')),
   tabRecent: document.getElementById('tab-recent'),
   tabSaved: document.getElementById('tab-saved'),
@@ -55,8 +53,8 @@ const state = {
   savedByUrlKey: new Map(),
   savedError: '',
   recent: [],
-  recentLoaded: false,
   recentLoading: false,
+  checkedAt: 0,
   recentError: '',
   pendingGame: null,
   activeTab: 'recent',
@@ -239,8 +237,12 @@ function friendlyErrorMessage(err, fallback) {
 }
 
 async function readStorage() {
-  const { username = '', pending } = await chrome.storage.local.get(['username', 'pending']);
-  return { username: typeof username === 'string' ? username : '', pending: getPendingInfo(pending) };
+  const { username = '', pending, imports = [] } = await chrome.storage.local.get(['username', 'pending', 'imports']);
+  return {
+    username: typeof username === 'string' ? username : '',
+    pending: getPendingInfo(pending),
+    imports: Array.isArray(imports) ? imports : [],
+  };
 }
 
 async function handleOpenSaved(id, { pendingToMark = null, errorTarget = null } = {}) {
@@ -267,7 +269,7 @@ async function handleOpenSaved(id, { pendingToMark = null, errorTarget = null } 
   }
 }
 
-async function handleOpenPgn(pgn, url, { pendingToMark = null, errorTarget = null } = {}) {
+async function handleOpenPgn(pgn, url, { pendingToMark = null, errorTarget = null, manual = false } = {}) {
   if (state.isOpening) {
     return;
   }
@@ -278,7 +280,8 @@ async function handleOpenPgn(pgn, url, { pendingToMark = null, errorTarget = nul
   }
   el.pgnSubmit.disabled = true;
   try {
-    await openPgn(pgn, url, pendingToMark?.key);
+    const id = manual ? await prepareImport(pgn, pendingToMark) : await preparePgn(pgn, url);
+    await openSaved(id, pendingToMark?.key);
     window.close();
   } catch (err) {
     const msg = friendlyErrorMessage(err, 'Could not open this PGN for review.');
@@ -290,6 +293,32 @@ async function handleOpenPgn(pgn, url, { pendingToMark = null, errorTarget = nul
   } finally {
     state.isOpening = false;
     el.pgnSubmit.disabled = false;
+  }
+}
+
+async function importClipboard(pending = null) {
+  try {
+    const pgn = await navigator.clipboard.readText();
+    await handleOpenPgn(pgn, '', {
+      manual: true, pendingToMark: pending, errorTarget: pending ? el.pendingError : el.pgnError,
+    });
+  } catch {
+    setPgnPanelOpen(true, { focus: true });
+    setFieldError(el.pgnError, 'Clipboard access unavailable. Paste the PGN here with Ctrl+V or ⌘V.');
+  }
+}
+
+async function openWaiting(pending) {
+  if (state.isOpening) return;
+  state.isOpening = true;
+  try {
+    const opened = await chrome.runtime.sendMessage({ type: 'wait', key: pending.key, checkedAt: state.checkedAt });
+    if (!opened) throw Error();
+    window.close();
+  } catch {
+    setFieldError(el.pendingError, 'Could not open this game. Refresh and try again.');
+  } finally {
+    state.isOpening = false;
   }
 }
 
@@ -325,7 +354,7 @@ function updatePgnPendingNote() {
     el.pgnPendingNote.textContent = '';
     return;
   }
-  el.pgnPendingNote.textContent = 'Clears the game reminder';
+  el.pgnPendingNote.textContent = 'Separate import';
   el.pgnPendingNote.hidden = false;
 }
 
@@ -418,6 +447,9 @@ function buildGameRow(game, { isSaved = false, isPending = false, onClick }) {
   if (isSaved) {
     meta.appendChild(makeEl('span', 'tag tag-saved', 'Saved'));
   }
+  if (game.reviewId && !game.type) {
+    meta.appendChild(makeEl('span', 'tag tag-pending', 'Imported'));
+  }
   info.appendChild(meta);
 
   left.appendChild(info);
@@ -467,7 +499,6 @@ function renderPending() {
   }
 
   el.pendingSection.hidden = false;
-  setFieldError(el.pendingError, '');
   el.pendingBody.replaceChildren();
   el.pendingActions.replaceChildren();
 
@@ -483,7 +514,6 @@ function renderPending() {
 
   const saved = findSavedMatchForPending(pending);
   const game = saved || state.pendingGame;
-  const paste = () => setPgnPanelOpen(true, { focus: true });
   el.pendingSection.dataset.state = game ? 'ready' : 'waiting';
   el.pendingLabel.textContent = 'Finished game detected';
 
@@ -532,14 +562,12 @@ function renderPending() {
       if (canLookUp) {
         note =
           state.recentError ||
-          'This game is not in your public archive yet. Check again shortly or paste its PGN.';
+          'This game is not in your public archive yet. Open Share on Chess.com and copy the PGN.';
       }
       el.pendingBody.append(makeEl('p', 'pending-note', note));
     }
-    action('Analyze from PGN', paste, 'btn btn-primary btn-compact');
-    if (canLookUp && !state.recentLoading) {
-      action('Check again', () => refreshAll(), 'btn btn-secondary btn-compact');
-    }
+    action('Open review', () => openWaiting(pending), 'btn btn-primary btn-compact');
+    action('Analyze from clipboard', () => importClipboard(pending));
   }
 
   action(
@@ -563,7 +591,7 @@ function renderRecent() {
     el.recentCount.hidden = true;
   }
 
-  if (!state.username) {
+  if (!state.username && !state.recent.length) {
     el.recentContent.appendChild(
       renderEmptyState({
         title: 'Connect your Chess.com username',
@@ -585,7 +613,7 @@ function renderRecent() {
     return;
   }
 
-  if (state.recentLoading && !state.recentLoaded) {
+  if (state.recentLoading && !state.recent.length) {
     el.recentContent.appendChild(renderLoadingRow('Loading recent games…'));
     return;
   }
@@ -631,7 +659,8 @@ function renderRecent() {
 
   for (const game of state.recent) {
     const key = urlKeyFrom(game.url);
-    const savedMatch = key ? state.savedByUrlKey.get(key) : null;
+    const savedMatch = state.savedByUrlKey.get(key) ||
+      (game.reviewId && state.saved.find(item => item.id === game.reviewId));
     const isPending = Boolean(state.pending?.url && gameUrlsMatch(game.url, state.pending.url));
 
     el.recentContent.appendChild(
@@ -761,8 +790,12 @@ async function refreshAll() {
 
   if (seq !== state.loadSeq) return;
 
+  const sameUser = state.username === storageData.username;
   state.username = storageData.username;
   state.pending = storageData.pending;
+  state.checkedAt = 0;
+  setFieldError(el.pendingError, '');
+  state.recent = mergeRecent(storageData.imports, sameUser ? state.recent.filter(game => game.type) : []);
   if (document.activeElement !== el.usernameInput) {
     el.usernameInput.value = state.username;
   }
@@ -786,11 +819,9 @@ async function refreshAll() {
   }
 
   const savedPendingMatch = findSavedMatchForPending(state.pending);
-  state.pendingGame = null;
+  state.pendingGame = state.recent.find(game => gameUrlsMatch(game.url, state.pending?.url));
 
   if (!state.username) {
-    state.recent = [];
-    state.recentLoaded = true;
     state.recentLoading = false;
     state.recentError = '';
     renderAll();
@@ -804,17 +835,20 @@ async function refreshAll() {
 
   try {
     const result = await archiveClient.fetchRecentGames(state.username, {
-      limit: RECENT_LIMIT,
-      maxMonths: MAX_MONTHS,
+      onCurrentMonth(games) {
+        if (seq !== state.loadSeq) return;
+        state.recent = mergeRecent(storageData.imports, games);
+        state.pendingGame ||= games.find(game => gameUrlsMatch(game.url, state.pending?.url));
+        renderAll();
+      },
     });
     if (seq !== state.loadSeq) return;
 
-    state.recent = result.games;
-    state.recentLoaded = true;
+    state.recent = mergeRecent(storageData.imports, result.games);
     state.recentError = '';
 
     // Check archive for pending game if it wasn't already matched from saved cache.
-    if (state.pending && state.pending.parsed && !savedPendingMatch) {
+    if (state.pending?.parsed && !savedPendingMatch && !state.pendingGame) {
       const lookup = await archiveClient.findGameByUrl(state.username, state.pending.url, {
         maxMonths: 1,
         hintAtMs: state.pending.at,
@@ -825,6 +859,7 @@ async function refreshAll() {
       if (seq !== state.loadSeq) return;
 
       state.pendingGame = lookup.game;
+      if (!lookup.game) state.checkedAt = Date.now();
     }
   } catch (err) {
     if (seq !== state.loadSeq) return;
@@ -833,7 +868,6 @@ async function refreshAll() {
       : friendlyErrorMessage(err, 'Could not fetch games from Chess.com.');
 
     state.recentError = message;
-    state.recentLoaded = true;
 
     if (state.recent.length > 0) {
       setStatus(message, 'error');
@@ -864,7 +898,6 @@ async function handleUsernameSubmit(event) {
     await chrome.storage.local.set({ username: normalized });
     state.username = normalized;
     state.recent = [];
-    state.recentLoaded = false;
     el.usernameInput.value = normalized;
     setSettingsOpen(false);
     await refreshAll();
@@ -884,7 +917,7 @@ async function handlePgnSubmit(event) {
     return;
   }
   await handleOpenPgn(pgn, '', {
-    pendingToMark: state.pending,
+    manual: true,
     errorTarget: el.pgnError,
   });
 }
@@ -922,6 +955,7 @@ function bindEvents() {
   });
 
   el.pgnForm.addEventListener('submit', handlePgnSubmit);
+  el.clipboard.addEventListener('click', () => importClipboard());
 
   el.pgnInput.addEventListener('keydown', (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
