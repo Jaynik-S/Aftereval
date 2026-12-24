@@ -34,12 +34,14 @@ const ANCHOR_WEIGHT = 0.32
  * @typedef {'opening' | 'middlegame' | 'endgame'} GamePhase
  * @typedef {{ moves: number, accuracy: number | null, rating: number | null }} SidePhaseStat
  * @typedef {{ reached: boolean, w: SidePhaseStat, b: SidePhaseStat }} PhaseStat
+ * @typedef {{ ply: number, moveIndex: number, san: string, color: 'w' | 'b' }} BreakdownMove
  * @typedef {{
  *   completed: boolean,
  *   scoredMoves: number,
  *   totalMoves: number,
  *   phases: GamePhase[],
  *   counts: { w: Record<string, number>, b: Record<string, number> },
+ *   movesByLabel: Record<string, { w: BreakdownMove[], b: BreakdownMove[] }>,
  *   accuracy: { w: number | null, b: number | null },
  *   rating: { w: number | null, b: number | null },
  *   phaseStats: { opening: PhaseStat, middlegame: PhaseStat, endgame: PhaseStat },
@@ -55,6 +57,15 @@ function emptyCounts() {
   const out = {}
   for (const label of CLASSIFICATION_ORDER) {
     out[label] = 0
+  }
+  return out
+}
+
+function emptyMovesByLabel() {
+  /** @type {Record<string, { w: BreakdownMove[], b: BreakdownMove[] }>} */
+  const out = {}
+  for (const label of CLASSIFICATION_ORDER) {
+    out[label] = { w: [], b: [] }
   }
   return out
 }
@@ -370,6 +381,7 @@ export function computeGameStats(game, scores = [], labels = []) {
     w: emptyCounts(),
     b: emptyCounts(),
   }
+  const movesByLabel = emptyMovesByLabel()
 
   /** @type {Array<number | null>} */
   const whiteWinPcts = new Array(safeScores.length)
@@ -400,6 +412,12 @@ export function computeGameStats(game, scores = [], labels = []) {
     const label = safeLabels[i]
     if (typeof label === 'string' && KNOWN_LABELS.has(label)) {
       counts[color][label] += 1
+      movesByLabel[label][color].push({
+        ply: i + 1,
+        moveIndex: i,
+        san: typeof move.san === 'string' && move.san ? move.san : '—',
+        color,
+      })
       labeledMoves += 1
     }
 
@@ -469,6 +487,7 @@ export function computeGameStats(game, scores = [], labels = []) {
     totalMoves: moves.length,
     phases,
     counts,
+    movesByLabel,
     accuracy: { w: accW, b: accB },
     rating: { w: ratingW, b: ratingB },
     phaseStats: {

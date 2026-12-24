@@ -67,6 +67,17 @@ test('counts all move classifications per side and matches total labeled moves',
     CLASSIFICATION_ORDER.reduce((acc, label) => acc + stats.counts[side][label], 0)
   assert.equal(sumSide('w'), 5)
   assert.equal(sumSide('b'), 5)
+
+  // movesByLabel mirrors counts per side with exact 1-indexed plies and SANs
+  assert.deepEqual(stats.movesByLabel.Brilliant.w, [{ ply: 3, moveIndex: 2, san: 'Nf3', color: 'w' }])
+  assert.deepEqual(stats.movesByLabel.Brilliant.b, [])
+  assert.deepEqual(stats.movesByLabel.Blunder.b, [{ ply: 4, moveIndex: 3, san: 'Nc6', color: 'b' }])
+  assert.deepEqual(stats.movesByLabel.Book.w, [{ ply: 1, moveIndex: 0, san: 'e4', color: 'w' }])
+  assert.deepEqual(stats.movesByLabel.Book.b, [{ ply: 2, moveIndex: 1, san: 'e5', color: 'b' }])
+  for (const label of CLASSIFICATION_ORDER) {
+    assert.equal(stats.movesByLabel[label].w.length, stats.counts.w[label])
+    assert.equal(stats.movesByLabel[label].b.length, stats.counts.b[label])
+  }
 })
 
 test('short game (Fools Mate) reaches only opening and keeps ratings grounded without Elo headers', () => {

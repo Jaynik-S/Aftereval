@@ -117,11 +117,33 @@ try {
   await tab.waitForFunction(() => document.querySelector('#tab-moves')?.getAttribute('aria-selected') === 'true', null, { timeout: 6000 })
   assert.equal(await tab.locator('#graph-container').isVisible(), true)
 
-  // Manually returning to Review stays there (no second auto-switch)
+  // Manually returning to Review stays there (no second auto-switch) and supports interactive breakdown expansion
   await tab.click('#summary-strip')
   assert.equal(await tab.locator('#tab-summary').getAttribute('aria-selected'), 'true')
+  // Zero-count categories are disabled and non-expandable; non-zero categories expand and jump cleanly
+  assert.equal(await tab.locator('.cls-row[data-classification="Brilliant"]').isDisabled(), true)
+  const bestRow = tab.locator('.cls-row[data-classification="Best"]')
+  await bestRow.click()
+  assert.equal(await bestRow.getAttribute('aria-expanded'), 'true')
+  assert.equal(await tab.locator('#cls-drawer-best').isVisible(), true)
+  const firstBestChip = tab.locator('#cls-drawer-best .cls-move-chip').first()
+  const targetPly = await firstBestChip.getAttribute('data-ply')
+  await firstBestChip.click()
+  // Stays on Review tab, highlights clicked chip, updates graph playhead & board, keeps eval graph on top
+  assert.equal(await tab.locator('#tab-summary').getAttribute('aria-selected'), 'true')
+  assert.equal(await firstBestChip.getAttribute('aria-pressed'), 'true')
+  assert.equal(await tab.locator('#graph-container').getAttribute('aria-valuenow'), targetPly)
+  assert.equal(await tab.locator('#graph-container').isVisible(), true)
+  await tab.screenshot({ path: 'test-output/review-breakdown-expanded.png' })
+  // Clicking again collapses cleanly
+  await bestRow.click()
+  assert.equal(await bestRow.getAttribute('aria-expanded'), 'false')
+  assert.equal(await tab.locator('#cls-drawer-best').isVisible(), false)
+  // Switching to Moves tab reflects the ply selected from the breakdown
   await tab.click('#tab-moves')
   assert.equal(await tab.locator('#tab-moves').getAttribute('aria-selected'), 'true')
+  assert.equal(await tab.locator('.move-btn[aria-current="step"]').getAttribute('data-ply'), targetPly)
+  await tab.keyboard.press('Home')
 
   // Verify compact summary strip and move navigation
   assert.match(await tab.innerText('#strip-acc-w'), /^\d+(\.\d)?$/)
@@ -246,9 +268,15 @@ try {
   assert.match(await liveReview.innerText('#move-card-detail'), /Checkmate/)
   assert.equal(await liveReview.locator('#graph-container').isVisible(), true)
   await liveReview.screenshot({ path: 'test-output/show-playback-opera.png' })
-  await liveReview.click('#btn-return-mainline')
+  // Clicking a breakdown move while inside a Show/variation branch cleanly exits the branch and jumps to that ply
+  await liveReview.click('#tab-summary')
+  await liveReview.click('.cls-row[data-classification="Brilliant"]')
+  await liveReview.click('#cls-drawer-brilliant .cls-move-chip[data-ply="31"]')
+  assert.equal(await liveReview.locator('#tab-summary').getAttribute('aria-selected'), 'true')
+  assert.equal(await liveReview.locator('#graph-container').getAttribute('aria-valuenow'), '31')
+  await liveReview.click('#tab-moves')
   assert.equal(await liveReview.locator('#btn-return-mainline').isVisible(), false)
-  console.log('Tactical Show / Play continuation, auto-play to mate, and branch return OK')
+  console.log('Tactical Show / Play continuation, auto-play to mate, and breakdown branch exit OK')
 
   // Verify 5-theme persistence, zero-FOUC reload, and live sync between popup and review tab
   const themePopup = await popup()

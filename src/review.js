@@ -195,6 +195,9 @@ function createController() {
     renderedStatsKey: '',
     stats: null,
     summaryEls: null,
+    expandedLabels: new Set(),
+    summaryChipByPly: new Map(),
+    lastActiveSummaryChip: null,
     actionsKey: '',
   };
 
@@ -1215,13 +1218,22 @@ function createController() {
 
     const table = document.createElement('div');
     table.className = 'cls-table';
-    /** @type {Record<string, { w: HTMLElement, b: HTMLElement }>} */
+    /** @type {Record<string, { item: HTMLElement, row: HTMLButtonElement, w: HTMLElement, b: HTMLElement, drawer: HTMLElement }>} */
     const countCells = {};
 
     for (const label of CLASSIFICATION_ORDER) {
-      const row = document.createElement('div');
+      const item = document.createElement('div');
+      item.className = 'cls-item';
+      item.dataset.classification = label;
+
+      const drawerId = `cls-drawer-${label.toLowerCase()}`;
+      const row = document.createElement('button');
+      row.type = 'button';
       row.className = 'cls-row';
       row.dataset.classification = label;
+      row.setAttribute('aria-expanded', 'false');
+      row.setAttribute('aria-controls', drawerId);
+      row.disabled = true;
 
       const countW = document.createElement('span');
       countW.className = 'cls-count cls-count--w cls-count--zero';
@@ -1237,8 +1249,22 @@ function createController() {
       const name = document.createElement('span');
       name.className = 'cls-label-name';
       name.textContent = label;
+      const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      chevron.setAttribute('viewBox', '0 0 12 12');
+      chevron.setAttribute('class', 'cls-chevron');
+      chevron.setAttribute('fill', 'none');
+      chevron.setAttribute('aria-hidden', 'true');
+      const chevPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      chevPath.setAttribute('d', 'M3 4.5L6 7.5L9 4.5');
+      chevPath.setAttribute('stroke', 'currentColor');
+      chevPath.setAttribute('stroke-width', '1.5');
+      chevPath.setAttribute('stroke-linecap', 'round');
+      chevPath.setAttribute('stroke-linejoin', 'round');
+      chevron.appendChild(chevPath);
+
       center.appendChild(iconWrap);
       center.appendChild(name);
+      center.appendChild(chevron);
 
       const countB = document.createElement('span');
       countB.className = 'cls-count cls-count--b cls-count--zero';
@@ -1248,8 +1274,17 @@ function createController() {
       row.appendChild(countW);
       row.appendChild(center);
       row.appendChild(countB);
-      table.appendChild(row);
-      countCells[label] = { w: countW, b: countB };
+      row.addEventListener('click', () => toggleBreakdownLabel(label));
+
+      const drawer = document.createElement('div');
+      drawer.id = drawerId;
+      drawer.className = 'cls-drawer';
+      drawer.hidden = true;
+
+      item.appendChild(row);
+      item.appendChild(drawer);
+      table.appendChild(item);
+      countCells[label] = { item, row, w: countW, b: countB, drawer };
     }
 
     countsCard.appendChild(table);
@@ -1363,6 +1398,83 @@ function createController() {
     }
   }
 
+  function updateBreakdownExpandUI(label) {
+    const cells = state.summaryEls?.countCells?.[label];
+    if (!cells) return;
+    const isOpen = !cells.row.disabled && state.expandedLabels.has(label);
+    cells.item.classList.toggle('cls-item--open', isOpen);
+    cells.row.setAttribute('aria-expanded', String(isOpen));
+    cells.drawer.hidden = !isOpen;
+  }
+
+  function toggleBreakdownLabel(label) {
+    const cells = state.summaryEls?.countCells?.[label];
+    if (!cells || cells.row.disabled) return;
+    cancelAutoSwitch();
+    if (state.expandedLabels.has(label)) {
+      state.expandedLabels.delete(label);
+    } else {
+      state.expandedLabels.add(label);
+    }
+    updateBreakdownExpandUI(label);
+  }
+
+  function syncSummaryActivePly(pos = null) {
+    const exploring = Boolean(pos?.isExploring);
+    const activePly = exploring ? -1 : state.ply;
+    const nextChip = activePly > 0 ? state.summaryChipByPly.get(activePly) || null : null;
+    if (state.lastActiveSummaryChip === nextChip) return;
+    if (state.lastActiveSummaryChip) {
+      state.lastActiveSummaryChip.classList.remove('cls-move-chip--active');
+      state.lastActiveSummaryChip.setAttribute('aria-pressed', 'false');
+    }
+    if (nextChip) {
+      nextChip.classList.add('cls-move-chip--active');
+      nextChip.setAttribute('aria-pressed', 'true');
+    }
+    state.lastActiveSummaryChip = nextChip;
+  }
+
+  function populateBreakdownDrawer(drawer, movesBySide) {
+    drawer.textContent = '';
+    for (const color of /** @type {const} */ (['w', 'b'])) {
+      const list = movesBySide?.[color] || [];
+      if (list.length === 0) continue;
+
+      const group = document.createElement('div');
+      group.className = 'cls-side-group';
+      group.dataset.side = color;
+
+      const chip = document.createElement('span');
+      chip.className = `player-color-chip player-color-chip--${color} cls-side-chip`;
+      chip.setAttribute('aria-hidden', 'true');
+      chip.title = color === 'w' ? 'White moves' : 'Black moves';
+
+      const chipsWrap = document.createElement('div');
+      chipsWrap.className = 'cls-move-chips';
+
+      for (const entry of list) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cls-move-chip';
+        btn.dataset.ply = String(entry.ply);
+        btn.dataset.side = color;
+        btn.setAttribute('aria-pressed', 'false');
+        btn.textContent = formatMoveLabel(entry, entry.moveIndex);
+        btn.addEventListener('click', () => {
+          cancelAutoSwitch();
+          goToPly(entry.ply);
+        });
+        chipsWrap.appendChild(btn);
+        state.summaryChipByPly.set(entry.ply, btn);
+      }
+
+      group.appendChild(chip);
+      group.appendChild(chipsWrap);
+      drawer.appendChild(group);
+    }
+  }
+
   function updateSummaryCountCell(el, count, colorVar) {
     el.textContent = String(count);
     const isZero = count === 0;
@@ -1438,14 +1550,27 @@ function createController() {
       updateSummaryPhaseCell(refs.ratingB, refs.accB, refs.cellB, pStat.b, label);
     }
 
+    state.summaryChipByPly.clear();
+    state.lastActiveSummaryChip = null;
+
     for (const label of CLASSIFICATION_ORDER) {
       const cells = s.countCells[label];
       const meta = LABEL_META[label];
       const color = meta?.color || '';
-      updateSummaryCountCell(cells.w, stats.counts.w[label] || 0, color);
-      updateSummaryCountCell(cells.b, stats.counts.b[label] || 0, color);
+      const countW = stats.counts.w[label] || 0;
+      const countB = stats.counts.b[label] || 0;
+      const total = countW + countB;
+      updateSummaryCountCell(cells.w, countW, color);
+      updateSummaryCountCell(cells.b, countB, color);
+      cells.row.disabled = total === 0;
+      if (total === 0) {
+        state.expandedLabels.delete(label);
+      }
+      populateBreakdownDrawer(cells.drawer, stats.movesByLabel[label]);
+      updateBreakdownExpandUI(label);
     }
 
+    syncSummaryActivePly(state.variationStore?.getCurrentPosition(state.ply) || null);
     s.note.hidden = stats.completed || state.finished || state.failed;
     maybeScheduleAutoSwitch();
   }
@@ -1490,6 +1615,7 @@ function createController() {
     renderEvalBar(score, pos.terminal?.result);
     renderStatus();
     renderSummary();
+    syncSummaryActivePly(pos);
     renderMoveCard(pos);
     renderMoveCardActions(pos);
     syncMoveList(scrollMoves, pos);
@@ -1607,12 +1733,20 @@ function createController() {
   function onUpdate(payload) {
     if (!payload || !payload.game) return;
     const firstLoad = !state.initialized;
+    const gameChanged = !firstLoad && state.game !== payload.game;
 
     state.game = payload.game;
     state.scores = Array.isArray(payload.scores) ? payload.scores : [];
     state.labels = Array.isArray(payload.labels) ? payload.labels : [];
     state.cached = Boolean(payload.cached);
     state.statsVersion += 1;
+
+    if (firstLoad || gameChanged) {
+      state.expandedLabels.clear();
+      state.summaryChipByPly.clear();
+      state.lastActiveSummaryChip = null;
+      state.renderedStatsKey = '';
+    }
 
     if (firstLoad) {
       state.initialized = true;
