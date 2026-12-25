@@ -88,8 +88,8 @@ export async function prepareShortcutImport(pgn, pageUrl, result) {
     throw Error('Exported PGN belongs to a different game.')
   }
   if (result !== 'finished' && result !== game.result) throw Error('The exported game result does not match.')
-  const url = page.canonicalUrl || link.canonicalUrl
-  if (!url) throw Error('Game link is ambiguous. Import the PGN manually.')
+  // Both links can omit the type. Keep the verified ID without guessing Live or Daily.
+  const url = page.canonicalUrl || link.canonicalUrl || `https://www.chess.com/game/${page.id}`
   const id = await storeImport(pgn.trim(), game, url)
   return { id, url }
 }
@@ -98,13 +98,13 @@ async function storeImport(pgn, game, url) {
   const { white, black, result } = game
   const reviewId = await stageReview(pgn, url)
   const imported = { reviewId, pgn, url, white, black, result, endTime: Date.now(),
-    identity: url ? null : gameIdentity(game) }
+    identity: parseChessComGameUrl(url) ? null : gameIdentity(game) }
   // Two review tabs can import concurrently. Keep a small, independent recent list.
   await navigator.locks.request('recent-imports', async () => {
     const { imports = [] } = await local.get('imports')
     const rest = (Array.isArray(imports) ? imports : []).filter(item =>
       item.reviewId !== reviewId && !gameUrlsMatch(item.url, url) &&
-      !(imported.identity && imported.identity === item.identity))
+      !(imported.identity && imported.identity === item.identity && (!item.url || !url)))
     await local.set({ imports: [imported, ...rest].slice(0, DEFAULT_RECENT_LIMIT) })
   })
   return reviewId
@@ -129,7 +129,8 @@ export function mergeRecent(imports, games) {
         item.black.name.toLowerCase() === game.black.name.toLowerCase())) {
       try {
         const identity = gameIdentity(parseGame(game.pgn))
-        if (identity) match = imports.find(item => identity === item.identity)
+        if (identity) match = imports.find(item => identity === item.identity &&
+          (!item.url || parseGameLink(item.url)?.id === parseChessComGameUrl(game.url)?.id))
       } catch {
         // A malformed archive PGN must not hide a valid local game.
       }

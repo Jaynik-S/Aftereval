@@ -118,8 +118,8 @@ export function parseGameLink(text) {
 }
 
 export function gameUrlsMatch(urlA, urlB) {
-  const a = parseChessComGameUrl(urlA);
-  const b = parseChessComGameUrl(urlB);
+  const a = parseChessComGameUrl(urlA) || parseGameLink(urlA);
+  const b = parseChessComGameUrl(urlB) || parseGameLink(urlB);
   return a !== null && b !== null && a.type === b.type && a.id === b.id;
 }
 
@@ -625,12 +625,12 @@ export function createArchiveClient(options = {}) {
       let first = null;
       for (const entries of groups) {
         for (const entry of entries) {
-          const parsed = parseChessComGameUrl(entry.url);
+          const parsed = parseChessComGameUrl(entry.url) || parseGameLink(entry.url);
           if (!parsed || parsed.id !== target.id || (target.type && parsed.type !== target.type)) continue;
-          if (type && type !== parsed.type) {
+          if (type && parsed.type && type !== parsed.type) {
             throw new ArchiveError('AMBIGUOUS_GAME_LINK', 'Ambiguous game ID. Paste the full live or daily link, or the PGN.');
           }
-          type = parsed.type;
+          type ??= parsed.type;
           first ??= entry;
         }
       }

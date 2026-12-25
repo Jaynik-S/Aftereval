@@ -302,6 +302,22 @@ try {
   await review.close()
   console.log('Success review, short Link match, pending clear, repeated guard and no clipboard OK')
 
+  // Chess.com can leave both the address bar and PGN Link in /game/<id> form.
+  const shortUrl = 'https://www.chess.com/game/190731870710'
+  await site.evaluate(({ url, pgn }) => {
+    history.replaceState({}, '', url)
+    document.querySelector('.game-over-modal-shell-container a').href = '/analysis/game/live/190731870710'
+    window.__mockPgn = pgn
+  }, { url: shortUrl, pgn: shortLinkPgn.replace(gameId, '190731870710?move=0') })
+  await pause(400)
+  await setPending(shortUrl)
+  const shortReview = await waitForReviewPage(() => trigger())
+  await shortReview.getByText('Complete', { exact: true }).waitFor()
+  await waitForCleared()
+  assert.equal(await sw.evaluate(async () => (await chrome.storage.local.get('imports')).imports[0].url), shortUrl)
+  await shortReview.close()
+  console.log('Short page URL + short PGN Link opens full review and clears reminder OK')
+
   const popup = await context.newPage()
   await popup.setViewportSize({ width: 400, height: 600 })
   await popup.goto(sw.url().replace('background.js', 'popup.html'))

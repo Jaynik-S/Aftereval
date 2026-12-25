@@ -53,7 +53,7 @@ test('retains the latest ten local imports, combining link aliases and repeated 
 test('shortcut requires a matching finished export and retains the canonical URL for short links', async () => {
   const short = url.replace('/live', '')
   const shortPgn = game.pgn.replace(url, short)
-  await assert.rejects(prepareShortcutImport(shortPgn, short, '1-0'), /ambiguous/)
+  await assert.rejects(prepareShortcutImport(shortPgn, short + '4', '1-0'), /different game/)
   await assert.rejects(prepareShortcutImport(game.pgn, url, '0-1'), /result/)
   await assert.rejects(prepareShortcutImport(game.pgn, url.replace('live', 'daily'), '1-0'), /different game/)
   await assert.rejects(prepareShortcutImport(pgn, url, '1-0'), /missing/)
@@ -61,4 +61,18 @@ test('shortcut requires a matching finished export and retains the canonical URL
   const { id } = await prepareShortcutImport(shortPgn, url, '1-0')
   assert.equal((await imports())[0].url, url)
   assert.equal((await imports())[0].reviewId, id)
+})
+
+test('matching short links keep the game ID without guessing a game type', async () => {
+  const short = 'https://www.chess.com/game/190731870710'
+  const exported = game.pgn.replace(url, short + '?move=0')
+  const result = await prepareShortcutImport(exported, short + '/', '1-0')
+  assert.equal(result.url, short)
+  assert.equal((await imports())[0].url, short)
+  const { createArchiveClient } = await import('../src/archive.js')
+  const found = await createArchiveClient().resolveGameLink(short, { imports: await imports(), localOnly: true })
+  assert.equal(found.reviewId, result.id)
+  const archived = { ...game, url: short.replace('/game/', '/game/live/') }
+  assert.equal(mergeRecent(await imports(), [archived]).length, 1)
+  assert.equal(mergeRecent(await imports(), [game]).length, 2)
 })
