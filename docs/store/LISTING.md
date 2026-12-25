@@ -27,7 +27,7 @@ PRIVATE & LOCAL BY DESIGN
 • Stockfish 19 Lite (WebAssembly) runs entirely on your device.
 • No accounts, no ads, no analytics, no telemetry, and no remote analysis servers.
 • Public game lookups use unauthenticated GET requests to api.chess.com with no cookies or credentials sent.
-• On Chess.com, the extension only checks for a visible game-over dialog and passes the page pathname locally—it never reads board positions, moves, player details, cookies, or page scripts.
+• Automatic detection checks for a game-over dialog. The optional keyboard command opens Share and reads the finished game's PGN for local review.
 
 KEY FEATURES
 • Accuracy & Estimated Game Rating: Weighted win-probability accuracy (0–100) for White and Black, plus overall and phase-by-phase (Opening, Middlegame, Endgame) rating estimates.
@@ -35,17 +35,18 @@ KEY FEATURES
 • Always-Visible Evaluation Graph: Scrub or click along the graph to jump to any mainline position while switching between the Review and Moves tabs.
 • Show Best / Show Why / Show Line: Auto-play tactical continuations on critical moves with Pause/Resume, Replay, and Stop controls inside a variation branch without modifying your mainline game.
 • Interactive Variations: Drag or click pieces at any position to test "what-if" lines with live on-demand Stockfish arrows and evaluation updates.
-• One-Click Chess.com Workflow & PGN Import: Enter a public Chess.com username to browse recent completed games (up to the 10 most recent from the last 3 monthly archives), get a badge prompt when a game finishes, or import any standard PGN directly with Paste PGN.
+• One-Click Chess.com Workflow & PGN Import: Enter a public Chess.com username to browse recent completed games (up to the 10 most recent from the last 3 monthly archives), get a badge prompt when a game finishes, or import any standard PGN directly with Import Game.
 • Offline Review Library: Automatically caches your last 100 completed reviews locally so you can reopen them offline anytime.
 • 5 Synced Themes: Studio Charcoal, Archival Linen, Slate Nordic, Espresso & Walnut, and Midnight Graphite, synced live between the popup and review tab.
 
 KEYBOARD SHORTCUTS
+• Alt+A on a finished Chess.com game: Import from Share and start review (configurable in Chrome).
 • Left / Right Arrow: Step backward or forward (mainline or variation)
 • Home / Up Arrow and End / Down Arrow: Jump to start or end (or branch origin / end)
 • F: Flip the board
 • [ / ]: Switch between sibling variation lines
 • Esc: Return to mainline (or close the promotion picker)
-• Ctrl+Enter / Cmd+Enter (in Paste PGN): Start analysis immediately
+• Ctrl+Enter / Cmd+Enter (in Import Game): Start analysis immediately
 
 LIMITATIONS
 • Supports standard completed chess games from the starting position only (1-0, 0-1, 1/2-1/2). Chess960 and custom starting FENs are not currently supported.
@@ -86,14 +87,14 @@ Aftereval is an independent open-source project and is not affiliated with, spon
 
 ### Single Purpose Description
 ```text
-Aftereval provides local, in-browser post-game analysis and review for completed standard chess games imported from a user-supplied PGN or fetched from Chess.com's public game archives.
+Aftereval provides local, in-browser post-game analysis and review for completed standard chess games imported from a user-supplied PGN, the finished game's Share dialog on keyboard command, or Chess.com's public archives.
 ```
 
 ### Permission Justifications
 
 **`storage`**
 ```text
-Used exclusively for local extension state: chrome.storage.local stores the user's optional Chess.com username, selected theme ID, temporary game-over notification markers, and up to 100 completed game reviews for offline viewing (restricted to TRUSTED_CONTEXTS). chrome.storage.session temporarily passes an unanalyzed PGN/URL between the popup and the review tab until analysis completes so PGNs never appear in tab URLs.
+Used exclusively for local extension state: chrome.storage.local stores the user's optional Chess.com username, selected theme ID, temporary game-over notification markers, the last 10 imports, and up to 100 completed game reviews for offline viewing (restricted to TRUSTED_CONTEXTS). chrome.storage.session holds temporary shortcut errors and passes an unanalyzed PGN/URL to the review tab until analysis completes so PGNs never appear in tab URLs.
 ```
 
 **`host_permissions`: `https://api.chess.com/*`**
@@ -103,7 +104,7 @@ Used only to send unauthenticated GET requests (credentials: 'omit', cache: 'no-
 
 **Content scripts: `https://www.chess.com/*`, `https://chess.com/*`**
 ```text
-The minimal script (detect.js) watches only for the visibility of a Chess.com game-over modal on game routes (/game, /live, /play, /daily, /computer). When detected, it sends only the page pathname (e.g., /game/live/123456789) to the local background service worker so the popup can prompt the user to analyze the finished game. It never reads board positions, moves, player details, cookies, or page scripts, and it does not modify the DOM.
+Automatic detection sends a game-over page pathname to the local background worker. On keyboard command, the content script checks for a final result or matching game-over dialog, uses the Share controls and passes the exported PGN and URL to the worker for local validation and review. It does not access credentials or cookies.
 ```
 
 ### Remote Code Question
@@ -118,7 +119,7 @@ Check only what accurately reflects the local-only behavior:
   - The extension handles the following **locally** (disclose transparently under **Website content** / **User-provided text** if you prefer conservative disclosure, or leave unchecked if strictly referencing *off-device transmission*—see CWS inline tooltip for your current form version):
     - **Chess.com username** (voluntarily entered by the user; sent only in the path of unauthenticated public `GET` requests to `https://api.chess.com/pub/player/<username>/games/...` with `credentials: 'omit'`).
     - **Page pathname on Chess.com game-over** (kept strictly local between `detect.js`, background worker, and popup; never leaves the browser except as a lookup inside the user's own public archive).
-    - **User-pasted PGNs** (processed and cached strictly locally).
+    - **Manually imported and shortcut-exported PGNs** (processed and cached strictly locally).
 - **Do NOT check:** Personally identifiable info (passwords, emails, addresses), Health, Financial, Authentication, Personal communications, Location, Web history (across sites), User activity monitoring/clicks/keystrokes.
 - **Certifications (check all 3 Limited Use boxes):**
   - [x] I do not sell or transfer user data to third parties, outside of the approved use cases.
@@ -141,7 +142,7 @@ No account, login, or API key is required to test Aftereval.
 
 TEST 1 — Quick PGN Analysis (no network needed)
 1. Click the Aftereval toolbar icon to open the popup.
-2. Click "+ Paste PGN".
+2. Click "+ Import Game".
 3. Paste this short game and click "Analyze PGN" (or press Ctrl+Enter):
    1. f3 e5 2. g4 Qh4# 0-1
 4. A new review tab opens and runs Stockfish 19 Lite locally in WebAssembly. Verify the evaluation bar/graph, move list, Review summary (accuracy & phase ratings), and move classification breakdown.

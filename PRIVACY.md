@@ -1,6 +1,6 @@
 # Privacy Policy for Aftereval
 
-**Effective date:** December 24, 2026
+**Effective date:** December 25, 2026
 
 Aftereval is a local-first Chrome extension for reviewing completed standard chess games. It is designed to keep your data on your device.
 
@@ -17,9 +17,10 @@ Aftereval is a local-first Chrome extension for reviewing completed standard che
 If you choose to enter a Chess.com username in the popup settings, Aftereval uses it solely to send unauthenticated `GET` requests from your browser to Chess.com's public data API (`https://api.chess.com/pub/...`) to list your recent completed standard games and locate newly finished games. Requests are sent with `credentials: 'omit'` and `cache: 'no-store'`, so no cookies, authorization headers, or session tokens are sent.
 
 ### Chess.com Game-Over Detection
-A lightweight content script (`detect.js`) runs on `https://www.chess.com/*` and `https://chess.com/*` (specifically watching routes matching `/game`, `/live`, `/play`, `/daily`, or `/computer`). Its sole purpose is to detect when a visible end-of-game dialog appears so the extension can offer to review the finished game.
+On Chess.com game pages, automatic detection checks for a visible game-over dialog and sends the page pathname to the local background worker for the game reminder.
 
-When a dialog is detected, `detect.js` sends only the page pathname (for example, `/game/live/123456789`) to the local background service worker. It **never** reads board positions from the DOM, move lists, player details, credentials, cookies, or page scripts, and it does not modify the page.
+### Analyze finished game shortcut
+When you press the shortcut (default **Alt+A**), Aftereval checks the current game URL and a visible final result or matching game-over dialog. It interacts with Chess.com’s Share controls to read the PGN, including moves and player metadata, and closes the Share dialog if it opened it. Chess.com may load content in response to these interactions. The extension validates the exported game locally before opening a review. The shortcut does not use the clipboard, read cookies, or observe moves during play.
 
 ### Imported game links and PGNs
 Aftereval matches pasted Chess.com links locally and against the configured username’s public game archives. It never requests the pasted URL.
@@ -37,13 +38,14 @@ Aftereval stores data locally inside Chrome:
   - `imports` holds up to 10 recently imported finished PGNs and their game metadata for the Recent list. These stay on this browser profile across username changes. Newer imports replace older ones.
   - `info:*` and `review:*`: metadata and analysis results for up to your 100 most recently completed game reviews so you can reopen them offline. Older entries beyond 100 are automatically removed.
 - **`chrome.storage.session`**:
-  - Temporary handoff of an unanalyzed PGN/URL between the popup and the review tab (keeping PGNs out of tab URLs). It is removed once analysis is saved to `chrome.storage.local`, and session storage clears when the browser closes.
+  - `shortcutError` temporarily holds a failure message until the popup displays it or the browser session ends.
+  - Temporary handoff of an unanalyzed PGN/URL to the review tab (keeping PGNs out of tab URLs). It is removed once analysis is saved to `chrome.storage.local`, and session storage clears when the browser closes.
 - **Extension `localStorage`**:
   - `aftereval-theme`: a local mirror of your selected theme ID used during initial page load to prevent a flash of unstyled content.
 
 ## Data Sharing, Retention, and Your Control
 
-- **No selling or sharing:** Aftereval does not sell, rent, or transmit your data to the developer or any third party. The only network traffic initiated by Aftereval is your browser's direct, unauthenticated `GET` requests to `https://api.chess.com/pub/...` when you look up or refresh a Chess.com username.
+- **No selling or sharing:** Aftereval does not sell, rent, or transmit your data to the developer or any third party. The only direct network traffic from the extension is your browser's direct, unauthenticated `GET` requests to `https://api.chess.com/pub/...` when you look up or refresh a Chess.com username.
 - **Retention & deletion:** Stored reviews remain in local extension storage until evicted by the 100-game limit or deleted by you. You can delete all stored data at any time by clearing Aftereval's extension storage in Chrome settings or by uninstalling the extension.
 
 ## Third-Party Services & Non-Affiliation

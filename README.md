@@ -60,7 +60,7 @@ Finish a game on Chess.com, click **Analyze** when the popup appears, and get in
 </p>
 
 ### Seamless Workflow, Free Branching & 5 Themes
-- **Automatic Game Detection:** Watches for Chess.com's game-over dialog without altering the page, pulls the finished game from the public API, and opens your review in one click—or import any game with **+ Import Game**.
+- **Automatic Game Detection:** Watches for Chess.com's game-over dialog, pulls the finished game from the public API, and opens your review in one click—or import any game with **+ Import Game**.
 - **Interactive Variations:** Drag or click pieces anywhere to test "what-if" lines with live on-demand Stockfish arrows and eval-bar updates; mainline stats stay untouched.
 - **5 Synced Themes:** **Studio Charcoal**, **Archival Linen**, **Slate Nordic**, **Espresso & Walnut**, and **Midnight Graphite**—synced live between popup and review tab.
 
@@ -96,7 +96,13 @@ npm run build
 
 Use **+ Import Game** to paste a Chess.com game link or finished PGN. **Analyze from clipboard** accepts either format. A link like `https://www.chess.com/game/190728462400` identifies the game. Aftereval looks for the moves locally and in the configured player's current UTC month and up to two older public archives. It never opens the pasted URL.
 
-A public game page can appear before its moves reach the archive. For immediate analysis, copy the finished PGN from **Share** on Chess.com and import it instead.
+### Analyze a finished game with Alt+A
+
+With a numbered Chess.com game open and its final result visible, press **Alt+A**. Aftereval opens **Share → PGN**, reads the exported text, closes the dialog it opened and starts a local review in a new tab. It leaves your clipboard unchanged and works without a configured username or public archive lookup. If the popup has focus, dismiss it first.
+
+Open the username settings in Aftereval and select **Customize** to change the shortcut in `chrome://extensions/shortcuts`. If Chrome shows **Unassigned**, choose an available key combination there.
+
+This shortcut automates Chess.com's interface and reads page content. [Chess.com's extension guidelines](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it) restrict automation and scraping. You can leave the shortcut unassigned and manually import the PGN. Manual import also works if the game has no numbered link, Share is unavailable or the site layout changes.
 
 For a standalone import, use **+ Import Game** with [`test/sample.pgn`](test/sample.pgn) or `1. f3 e5 2. g4 Qh4# 0-1`. The last 10 imports are available locally in **Recent** even without a username. A matching Chess.com game link lets Aftereval combine an import with its public archive entry.
 
@@ -106,6 +112,7 @@ For a standalone import, use **+ Import Game** with [`test/sample.pgn`](test/sam
 
 | Input | Action |
 | --- | --- |
+| `Alt+A` | Import from Share on a finished Chess.com game |
 | `←` / `→` | Step backward / forward (mainline or variation) |
 | `Home` / `↑` · `End` / `↓` | Jump to start / end (or branch origin / end) |
 | `F` | Flip board |
@@ -127,7 +134,7 @@ flowchart LR
   E --> F["Review UI & Local Cache"]
 ```
 
-- **Local & Private:** [`src/detect.js`](src/detect.js) only notices the game-over modal—no page scraping, no credentials sent to [`api.chess.com`](src/archive.js), and no remote analysis server.
+- **Local & Private:** Automatic detection only checks for a game-over dialog. The keyboard command uses [`src/share.js`](src/share.js) to read a completed PGN on demand. Stockfish runs in the review tab.
 - **Fast Engine Pipeline:** [`src/engine.js`](src/engine.js) and [`src/uci.js`](src/uci.js) run Stockfish 19 Lite WASM (`MultiPV = 2`, 18,000 nodes / 38 ms per ply), capturing both top lines and full PVs in a single pass.
 - **Modular Analysis:** [`src/classify.js`](src/classify.js) classifies moves, [`src/stats.js`](src/stats.js) computes accuracy and phase ratings, [`src/continuation.js`](src/continuation.js) filters and auto-plays tactical sequences, and [`src/variation-engine.js`](src/variation-engine.js) runs an on-demand worker (~140 ms) when you explore branches.
 - **Offline Storage:** [`src/library.js`](src/library.js) keeps your last 100 completed reviews in `chrome.storage.local` so you can reopen them offline anytime.
