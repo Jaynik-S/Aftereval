@@ -21,7 +21,7 @@ Full post-game chess review, right in Chrome.
 > Note: The Chrome Web Store strips Markdown formatting. Paste the plain-text block below as written.
 
 ```text
-Review every finished chess game for free, right in Chrome. Aftereval runs Stockfish 19 Lite on your device so you can find the move that changed the game, compare alternatives, and play out what might have happened.
+Aftereval is a free, fluid alternative to Chess.com Diamond’s Game Review for post-game analysis. Review as many games as you like, right in Chrome. Jump to a turning point on the evaluation graph, compare Stockfish’s top three moves, and play out an alternative without losing your place in the game.
 
 NEW IN 1.2 • TOP 3 MOVES
 Open the Moves tab to see up to three engine choices for the side to move. Each suggestion shows an evaluation and a short continuation when available. Click a move to follow the game or try a different line. Suggestions update as you explore, while the original game, evaluation graph, accuracy, and rating estimates stay intact.
