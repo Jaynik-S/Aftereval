@@ -13,6 +13,8 @@ const GAME_PATH_PATTERNS = [
   /^\/game\/(live|daily)\/(\d+)\/?$/i,
   /^\/(live|daily)\/game\/(\d+)\/?$/i,
 ];
+const STRICT_GAME_HOST_PATTERN = /^https:\/\/(?:www\.)?chess\.com(?=[/?#]|$)/i;
+const SHORT_GAME_PATH_PATTERN = /^\/game\/(\d+)\/?$/i;
 const DRAW_RESULTS = new Set([
   'agreed',
   'repetition',
@@ -77,6 +79,40 @@ export function parseChessComGameUrl(rawUrl) {
         canonicalUrl: `https://www.chess.com/game/${type}/${id}`,
       };
     }
+  }
+  return null;
+}
+
+export function parseGameLink(text) {
+  if (typeof text !== 'string') {
+    return null;
+  }
+  const trimmed = text.trim();
+  if (!trimmed || /[\r\n\t]/.test(trimmed) || !STRICT_GAME_HOST_PATTERN.test(trimmed)) {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'chess.com' && host !== 'www.chess.com') {
+    return null;
+  }
+  const typed = parseChessComGameUrl(trimmed);
+  if (typed) return typed;
+  const shortMatch = SHORT_GAME_PATH_PATTERN.exec(parsed.pathname);
+  if (shortMatch) {
+    return {
+      type: null,
+      id: shortMatch[1],
+      canonicalUrl: null,
+    };
   }
   return null;
 }
@@ -569,10 +605,66 @@ export function createArchiveClient(options = {}) {
     return { game: null, target: parsedTarget, checkedMonths };
   }
 
+  async function resolveGameLink(text, opts = {}) {
+    const target = parseGameLink(text);
+    if (!target) {
+      throw new ArchiveError(
+        'INVALID_URL',
+        'Enter a valid Chess.com game link (https://www.chess.com/game/live/..., /daily/..., or /game/<id>).'
+      );
+    }
+
+    const pending = parseGameLink(opts.pendingUrl);
+    if (pending && (pending.id !== target.id || (target.type && pending.type && target.type !== pending.type))) {
+      throw new ArchiveError('PENDING_MISMATCH', 'This link belongs to a different game. Use + Import Game to review it separately.');
+    }
+
+    // A short share link omits the game type. Never choose between conflicting matches.
+    let type = pending?.type || target.type;
+    function match(groups) {
+      let first = null;
+      for (const entries of groups) {
+        for (const entry of entries) {
+          const parsed = parseChessComGameUrl(entry.url);
+          if (!parsed || parsed.id !== target.id || (target.type && parsed.type !== target.type)) continue;
+          if (type && type !== parsed.type) {
+            throw new ArchiveError('AMBIGUOUS_GAME_LINK', 'Ambiguous game ID. Paste the full live or daily link, or the PGN.');
+          }
+          type = parsed.type;
+          first ??= entry;
+        }
+      }
+      return first;
+    }
+
+    const { saved = [], imports = [], recent = [], monthGames = new Map() } = opts;
+    const local = match([saved, imports, recent, ...monthGames.values()]);
+    if (local || opts.localOnly) return local;
+
+    const username = normalizeUsername(opts.username);
+    const current = buildMonthArchiveUrl(username, now());
+    if (current && !monthGames.has(current)) {
+      try {
+        const found = match([await fetchMonthGames(current, username)]);
+        if (found) return found;
+      } catch (err) {
+        if (err.code !== 'NOT_FOUND') throw err;
+      }
+    }
+    const urls = opts.archiveUrls ?? await fetchArchives(username);
+    for (const url of urls.filter(url => url !== current).slice(0, DEFAULT_MAX_MONTHS - 1)) {
+      if (monthGames.has(url)) continue;
+      const found = match([await fetchMonthGames(url, username)]);
+      if (found) return found;
+    }
+    return null;
+  }
+
   return {
     fetchArchives,
     fetchMonthGames,
     fetchRecentGames,
     findGameByUrl,
+    resolveGameLink,
   };
 }

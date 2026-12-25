@@ -7,6 +7,7 @@ import {
   normalizeArchiveGame,
   normalizeUsername,
   parseChessComGameUrl,
+  parseGameLink,
   validateArchiveUrl,
 } from '../src/archive.js';
 
@@ -94,6 +95,66 @@ describe('parseChessComGameUrl and gameUrlsMatch', () => {
     assert.equal(parseChessComGameUrl('https://chess.com.evil.test/game/live/123'), null);
     assert.equal(parseChessComGameUrl('https://www.chess.com/game/computer/123'), null);
     assert.equal(parseChessComGameUrl('https://www.chess.com/play/online'), null);
+  });
+});
+
+describe('parseGameLink', () => {
+  it('accepts canonical live/daily URLs and short untyped URLs on strict https hosts', () => {
+    assert.deepEqual(parseGameLink('https://www.chess.com/game/live/190728462400?tab=review#m1'), {
+      type: 'live',
+      id: '190728462400',
+      canonicalUrl: 'https://www.chess.com/game/live/190728462400',
+    });
+    assert.deepEqual(parseGameLink('https://chess.com/daily/game/42/'), {
+      type: 'daily',
+      id: '42',
+      canonicalUrl: 'https://www.chess.com/game/daily/42',
+    });
+    assert.deepEqual(parseGameLink('  https://www.chess.com/game/190728462400?foo  '), {
+      type: null,
+      id: '190728462400',
+      canonicalUrl: null,
+    });
+    assert.deepEqual(parseGameLink('https://chess.com/game/190728462400/#bar'), {
+      type: null,
+      id: '190728462400',
+      canonicalUrl: null,
+    });
+  });
+
+  it('rejects non-https, subdomains, credentials, ports, and invalid paths while leaving parseChessComGameUrl unchanged', () => {
+    for (const invalid of [
+      '',
+      '   ',
+      null,
+      'http://www.chess.com/game/live/123',
+      'http://www.chess.com/game/123',
+      'https://m.chess.com/game/live/123',
+      'https://api.chess.com/game/123',
+      'https://evil-chess.com/game/live/123',
+      'https://chess.com.evil.test/game/123',
+      'https://user:pass@www.chess.com/game/live/123',
+      'https://user@www.chess.com/game/123',
+      'https://@www.chess.com/game/123',
+      'https://www.chess.com:443/game/live/123',
+      'https://www.chess.com:8443/game/123',
+      'https://chess.com:/game/123',
+      'https://www.chess.com/game/computer/123',
+      'https://www.chess.com/game/live/123/extra',
+      'https://www.chess.com/game/123/extra',
+      'https://www.chess.com/game/abc',
+      'https://www.chess.com/game/live/123\n456',
+      'https://www.chess.com/play/online',
+    ]) {
+      assert.equal(parseGameLink(invalid), null, `Expected null for ${String(invalid)}`);
+    }
+
+    // Existing helper behavior stays untouched
+    assert.equal(
+      parseChessComGameUrl('http://m.chess.com/game/live/123')?.canonicalUrl,
+      'https://www.chess.com/game/live/123'
+    );
+    assert.equal(parseChessComGameUrl('https://www.chess.com/game/190728462400?foo'), null);
   });
 });
 
@@ -470,5 +531,208 @@ describe('createArchiveClient', () => {
       () => badJsonClient.fetchArchives('alice'),
       (err) => err instanceof ArchiveError && err.code === 'INVALID_RESPONSE'
     );
+  });
+});
+
+describe('client.resolveGameLink', () => {
+  const base = 'https://api.chess.com/pub/player/alice/games/';
+  const dec = `${base}2026/12`;
+  const nov = `${base}2026/11`;
+  const oct = `${base}2026/10`;
+  const sep = `${base}2026/09`;
+  const index = `${base}archives`;
+
+  function makeClient(responses = {}) {
+    const requested = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const client = createArchiveClient({
+      now: () => Date.UTC(2026, 11, 24),
+      fetchImpl: async (url) => {
+        requested.push(url);
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        inFlight -= 1;
+        assert.ok(url in responses, `Unexpected URL: ${url}`);
+        return responses[url];
+      },
+    });
+    return { client, requested, getMaxInFlight: () => maxInFlight };
+  }
+
+  it('rejects invalid URLs and pending URL mismatches before any network call', async () => {
+    const { client, requested } = makeClient();
+    await assert.rejects(
+      () => client.resolveGameLink('http://www.chess.com/game/live/123', { username: 'alice' }),
+      (err) => err instanceof ArchiveError && err.code === 'INVALID_URL'
+    );
+    await assert.rejects(
+      () =>
+        client.resolveGameLink('https://www.chess.com/game/live/456', {
+          pendingUrl: 'https://www.chess.com/game/live/123',
+        }),
+      (err) => err instanceof ArchiveError && err.code === 'PENDING_MISMATCH'
+    );
+    await assert.rejects(
+      () =>
+        client.resolveGameLink('https://www.chess.com/game/daily/123', {
+          pendingUrl: 'https://www.chess.com/game/live/123',
+        }),
+      (err) => err instanceof ArchiveError && err.code === 'PENDING_MISMATCH'
+    );
+    assert.deepEqual(requested, []);
+  });
+
+  it('resolves saved offline without username and respects saved > imports > recent > monthGames priority', async () => {
+    const { client, requested } = makeClient();
+    const saved = { id: 'a'.repeat(64), url: 'https://www.chess.com/game/live/123' };
+    const imported = { url: 'https://www.chess.com/game/live/123', pgn: '[Result "1-0"]\n\n1. e4 e5 1-0' };
+    const recent = normalizeArchiveGame(makeGame(123));
+    const cached = normalizeArchiveGame(makeGame(123, { time_class: 'blitz' }));
+    const monthGames = new Map([[dec, [cached]]]);
+
+    const fromSaved = await client.resolveGameLink('https://www.chess.com/game/123?foo', {
+      saved: [saved],
+      imports: [imported],
+      recent: [recent],
+      monthGames,
+      pendingUrl: 'https://www.chess.com/game/live/123',
+    });
+    assert.equal(fromSaved, saved);
+    assert.equal('pgn' in fromSaved, false);
+
+    const fromImports = await client.resolveGameLink('https://www.chess.com/game/live/123', {
+      imports: [imported],
+      recent: [recent],
+      monthGames,
+    });
+    assert.equal(fromImports, imported);
+
+    const fromRecent = await client.resolveGameLink('https://www.chess.com/game/live/123', {
+      recent: [recent],
+      monthGames,
+    });
+    assert.equal(fromRecent, recent);
+
+    const fromMonth = await client.resolveGameLink('https://www.chess.com/game/live/123', {
+      monthGames,
+    });
+    assert.equal(fromMonth, cached);
+    assert.deepEqual(requested, []);
+  });
+
+  it('enforces exact ID, explicit live/daily type, and rejects untyped conflicts across data', async () => {
+    const { client } = makeClient({
+      [dec]: jsonResponse({
+        games: [
+          makeGame(50, { url: 'https://www.chess.com/game/live/50' }),
+          makeGame(50, { url: 'https://www.chess.com/game/daily/50' }),
+        ],
+      }),
+    });
+
+    const daily = normalizeArchiveGame(makeGame(12, { url: 'https://www.chess.com/game/daily/12' }));
+    const live = normalizeArchiveGame(makeGame(12, { url: 'https://www.chess.com/game/live/12' }));
+    const savedLive = { id: 'b'.repeat(64), url: 'https://www.chess.com/game/live/12' };
+
+    assert.equal(
+      await client.resolveGameLink('https://www.chess.com/game/daily/12', {
+        saved: [savedLive],
+        recent: [daily, normalizeArchiveGame(makeGame(123))],
+      }),
+      daily
+    );
+
+    await assert.rejects(
+      () =>
+        client.resolveGameLink('https://www.chess.com/game/12', {
+          saved: [savedLive],
+          recent: [daily],
+        }),
+      (err) => err instanceof ArchiveError && err.code === 'AMBIGUOUS_GAME_LINK'
+    );
+
+    await assert.rejects(
+      () =>
+        client.resolveGameLink('https://www.chess.com/game/12', {
+          pendingUrl: 'https://www.chess.com/game/live/12',
+          monthGames: new Map([[dec, [daily]]]),
+        }),
+      (err) => err instanceof ArchiveError && err.code === 'AMBIGUOUS_GAME_LINK'
+    );
+
+    // Same-month live/daily conflict in fetched archive
+    await assert.rejects(
+      () => client.resolveGameLink('https://www.chess.com/game/50', { username: 'alice' }),
+      (err) => err instanceof ArchiveError && err.code === 'AMBIGUOUS_GAME_LINK'
+    );
+
+    assert.equal(
+      await client.resolveGameLink('https://www.chess.com/game/live/12', {
+        saved: [],
+        recent: [live],
+      }),
+      live
+    );
+  });
+
+  it('requires username when missing locally and checks current month directly then at most 2 older months serially', async () => {
+    const { client: missingUserClient } = makeClient();
+    await assert.rejects(
+      () => missingUserClient.resolveGameLink('https://www.chess.com/game/live/999'),
+      (err) => err instanceof ArchiveError && err.code === 'INVALID_USERNAME'
+    );
+
+    // Found in current UTC month: no index request
+    const directHit = makeClient({
+      [dec]: jsonResponse({ games: [makeGame(300)] }),
+    });
+    const foundCurrent = await directHit.client.resolveGameLink('https://www.chess.com/game/300', {
+      username: 'Alice',
+    });
+    assert.equal(foundCurrent?.id, '300');
+    assert.deepEqual(directHit.requested, [dec]);
+
+    // Missing in current + 2 most recent months: bounded, serial, does not touch 2026/09
+    const bounded = makeClient({
+      [dec]: jsonResponse({ games: [makeGame(1)] }),
+      [index]: jsonResponse({ archives: [sep, oct, nov, dec] }),
+      [nov]: jsonResponse({ games: [makeGame(2)] }),
+      [oct]: jsonResponse({ games: [makeGame(3)] }),
+    });
+    const miss = await bounded.client.resolveGameLink('https://www.chess.com/game/live/999', {
+      username: 'alice',
+    });
+    assert.equal(miss, null);
+    assert.deepEqual(bounded.requested, [dec, index, nov, oct]);
+    assert.equal(bounded.getMaxInFlight(), 1);
+
+    // Skips already supplied monthGames (current and older) without downloading again
+    const cached = makeClient({
+      [index]: jsonResponse({ archives: [dec, nov, oct, sep] }),
+      [oct]: jsonResponse({ games: [makeGame(400)] }),
+    });
+    const foundOlder = await cached.client.resolveGameLink('https://www.chess.com/game/live/400', {
+      username: 'alice',
+      monthGames: new Map([
+        [dec, [normalizeArchiveGame(makeGame(1))]],
+        [nov, [normalizeArchiveGame(makeGame(2))]],
+      ]),
+    });
+    assert.equal(foundOlder?.id, '400');
+    assert.deepEqual(cached.requested, [index, oct]);
+
+    // 404 on current month falls back to index
+    const fallback404 = makeClient({
+      [dec]: jsonResponse({}, { status: 404 }),
+      [index]: jsonResponse({ archives: [nov, oct, sep] }),
+      [nov]: jsonResponse({ games: [makeGame(500)] }),
+    });
+    const foundFallback = await fallback404.client.resolveGameLink('https://www.chess.com/game/live/500', {
+      username: 'alice',
+    });
+    assert.equal(foundFallback?.id, '500');
+    assert.deepEqual(fallback404.requested, [dec, index, nov]);
   });
 });
