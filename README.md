@@ -60,7 +60,7 @@ Finish a game on Chess.com, click **Analyze** when the popup appears, and get in
 </p>
 
 ### Seamless Workflow, Free Branching & 5 Themes
-- **Automatic Game Detection:** Watches for Chess.com's game-over dialog without altering the page, pulls the finished game from the public API, and opens your review in one click—or import any game with **+ Paste PGN**.
+- **Automatic Game Detection:** Watches for Chess.com's game-over dialog without altering the page, pulls the finished game from the public API, and opens your review in one click—or import any game with **+ Import Game**.
 - **Interactive Variations:** Drag or click pieces anywhere to test "what-if" lines with live on-demand Stockfish arrows and eval-bar updates; mainline stats stay untouched.
 - **5 Synced Themes:** **Studio Charcoal**, **Archival Linen**, **Slate Nordic**, **Espresso & Walnut**, and **Midnight Graphite**—synced live between popup and review tab.
 
@@ -94,9 +94,11 @@ npm run build
 2. Pin **Aftereval**, open its popup, and enter your **Chess.com username** (reload open Chess.com tabs once).
 3. Finish a game and click **Analyze**. Aftereval checks the current UTC month first and fetches older history only as needed.
 
-If the game is still missing, use **Share** on Chess.com to copy the finished PGN, then click **Analyze from clipboard** in Aftereval. The clipboard needs the full game text, including its result. You can also use **+ Paste PGN** or refresh the popup to check the archive again.
+Use **+ Import Game** to paste a Chess.com game link or finished PGN. **Analyze from clipboard** accepts either format. A link like `https://www.chess.com/game/190728462400` identifies the game. Aftereval looks for the moves locally and in the configured player's current UTC month and up to two older public archives. It never opens the pasted URL.
 
-For a standalone import, use **+ Paste PGN** with [`test/sample.pgn`](test/sample.pgn) or `1. f3 e5 2. g4 Qh4# 0-1`. The last 10 imports are available locally in **Recent** even without a username. A matching Chess.com game link lets Aftereval combine an import with its public archive entry.
+A public game page can appear before its moves reach the archive. For immediate analysis, copy the finished PGN from **Share** on Chess.com and import it instead.
+
+For a standalone import, use **+ Import Game** with [`test/sample.pgn`](test/sample.pgn) or `1. f3 e5 2. g4 Qh4# 0-1`. The last 10 imports are available locally in **Recent** even without a username. A matching Chess.com game link lets Aftereval combine an import with its public archive entry.
 
 ---
 

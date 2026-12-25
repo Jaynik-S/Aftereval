@@ -136,29 +136,29 @@
             aria-expanded="false"
             aria-controls="pgn-panel"
           >
-            + Paste PGN
+            + Import Game
           </button>
         </div>
 
-        <section id="pgn-panel" class="panel pgn-panel" aria-label="Paste PGN" hidden>
+        <section id="pgn-panel" class="panel pgn-panel" aria-label="Import Game" hidden>
           <form id="pgn-form" novalidate>
             <div class="pgn-header">
-              <label class="field-label" for="pgn-input">Paste finished PGN</label>
+              <label class="field-label" for="pgn-input">Chess.com game link or PGN</label>
               <span id="pgn-pending-note" class="pgn-note" hidden></span>
             </div>
-            <p class="field-hint">Quick fallback for just-finished, private, or bot games.</p>
+            <p class="field-hint">Game missing from your public archive? Paste its finished PGN.</p>
             <textarea
               id="pgn-input"
               class="pgn-textarea"
-              rows="4"
-              placeholder='[Event "Live Chess"]&#10;[White "Alice"]&#10;[Black "Bob"]&#10;1. f3 e5 2. g4 Qh4# 0-1'
+              rows="3"
+              placeholder="https://www.chess.com/game/123456789&#10;or paste the complete PGN here"
               spellcheck="false"
             ></textarea>
             <p id="pgn-error" class="field-error" role="alert" hidden></p>
             <div class="pgn-actions">
               <button id="pgn-cancel" class="btn btn-quiet btn-compact" type="button">Cancel</button>
               <button id="pgn-clipboard" class="btn btn-secondary btn-compact" type="button">Analyze from clipboard</button>
-              <button id="pgn-submit" class="btn btn-primary btn-compact" type="submit">Analyze PGN</button>
+              <button id="pgn-submit" class="btn btn-primary btn-compact" type="submit">Analyze</button>
             </div>
           </form>
         </section>

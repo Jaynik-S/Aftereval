@@ -21,7 +21,9 @@ A lightweight content script (`detect.js`) runs on `https://www.chess.com/*` and
 
 When a dialog is detected, `detect.js` sends only the page pathname (for example, `/game/live/123456789`) to the local background service worker. It **never** reads board positions from the DOM, move lists, player details, credentials, cookies, or page scripts, and it does not modify the page.
 
-### Imported PGNs
+### Imported game links and PGNs
+Aftereval matches pasted Chess.com links locally and against the configured username’s public game archives. It never requests the pasted URL.
+
 Aftereval reads clipboard text only when you click **Analyze from clipboard**. You can also paste text directly into the popup. Validation and analysis run entirely in your browser. Aftereval never uploads PGNs or clipboard contents.
 
 ## Local Storage

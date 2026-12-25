@@ -50,6 +50,9 @@ const state = {
   username: '',
   pending: null,
   saved: [],
+  imports: [],
+  monthGames: new Map(),
+  archiveUrls: null,
   savedByUrlKey: new Map(),
   savedError: '',
   recent: [],
@@ -268,6 +271,29 @@ async function handleOpenSaved(id, { pendingToMark = null, errorTarget = null } 
   }
 }
 
+async function prepareLink(text, pending) {
+  const lookup = localOnly => archiveClient.resolveGameLink(text.trim(), {
+    username: state.username,
+    saved: state.saved,
+    imports: state.imports,
+    recent: state.recent,
+    monthGames: state.monthGames,
+    archiveUrls: state.archiveUrls,
+    pendingUrl: pending?.url,
+    localOnly,
+  });
+  let game = await lookup(true);
+  if (!game) {
+    // Reuse in-flight archive requests without delaying an offline saved review.
+    await refreshInFlight;
+    game = await lookup(false);
+  }
+  if (!game) {
+    throw Error('Game not found in your recent archives. Check the username, refresh later, or paste the finished PGN now.');
+  }
+  return game.pgn ? preparePgn(game.pgn, game.url) : game.id;
+}
+
 async function handleOpenPgn(pgn, url, { pendingToMark = null, errorTarget = null, manual = false } = {}) {
   if (state.isOpening) {
     return;
@@ -279,11 +305,17 @@ async function handleOpenPgn(pgn, url, { pendingToMark = null, errorTarget = nul
   }
   el.pgnSubmit.disabled = true;
   try {
-    const id = manual ? await prepareImport(pgn, pendingToMark) : await preparePgn(pgn, url);
+    let id;
+    if (manual && /^https?:/i.test(pgn.trim())) {
+      el.pgnSubmit.textContent = 'Finding…';
+      id = await prepareLink(pgn, pendingToMark);
+    } else {
+      id = manual ? await prepareImport(pgn, pendingToMark) : await preparePgn(pgn, url);
+    }
     await openSaved(id, pendingToMark?.key);
     window.close();
   } catch (err) {
-    const msg = friendlyErrorMessage(err, 'Could not open this PGN for review.');
+    const msg = friendlyErrorMessage(err, 'Could not open this game for review.');
     if (errorTarget) {
       setFieldError(errorTarget, msg);
     } else {
@@ -292,6 +324,7 @@ async function handleOpenPgn(pgn, url, { pendingToMark = null, errorTarget = nul
   } finally {
     state.isOpening = false;
     el.pgnSubmit.disabled = false;
+    el.pgnSubmit.textContent = 'Analyze';
   }
 }
 
@@ -303,7 +336,7 @@ async function importClipboard(pending = null) {
     });
   } catch {
     setPgnPanelOpen(true, { focus: true });
-    setFieldError(el.pgnError, 'Clipboard access unavailable. Paste the PGN here with Ctrl+V or ⌘V.');
+    setFieldError(el.pgnError, 'Clipboard access unavailable. Paste the link or PGN here with Ctrl+V or ⌘V.');
   }
 }
 
@@ -587,7 +620,7 @@ function renderRecent() {
             onClick: () => setSettingsOpen(true, { focus: true }),
           },
           {
-            label: 'Paste PGN',
+            label: 'Import Game',
             variant: 'btn-secondary',
             onClick: () => setPgnPanelOpen(true, { focus: true }),
           },
@@ -614,7 +647,7 @@ function renderRecent() {
             onClick: () => refreshAll(),
           },
           {
-            label: 'Paste PGN',
+            label: 'Import Game',
             variant: 'btn-secondary',
             onClick: () => setPgnPanelOpen(true, { focus: true }),
           },
@@ -631,7 +664,7 @@ function renderRecent() {
         copy: `No finished standard chess games for “${state.username}” in the most recent monthly archives.`,
         actions: [
           {
-            label: 'Paste PGN',
+            label: 'Import Game',
             variant: 'btn-primary',
             onClick: () => setPgnPanelOpen(true, { focus: true }),
           },
@@ -695,10 +728,10 @@ function renderSaved() {
     el.savedContent.appendChild(
       renderEmptyState({
         title: 'No saved reviews yet',
-        copy: 'Open a recent game or paste a PGN to build your local review library.',
+        copy: 'Open a recent game or import a game to build your local review library.',
         actions: [
           {
-            label: 'Paste PGN',
+            label: 'Import Game',
             variant: 'btn-primary',
             onClick: () => setPgnPanelOpen(true, { focus: true }),
           },
@@ -757,7 +790,13 @@ function findSavedMatchForPending(pending) {
   return null;
 }
 
-async function refreshAll() {
+let refreshInFlight;
+function refreshAll() {
+  refreshInFlight = loadGames();
+  return refreshInFlight;
+}
+
+async function loadGames() {
   const seq = ++state.loadSeq;
   setStatus('');
   setLoadingChrome(true);
@@ -777,6 +816,9 @@ async function refreshAll() {
   const sameUser = state.username === storageData.username;
   state.username = storageData.username;
   state.pending = storageData.pending;
+  state.imports = storageData.imports;
+  state.monthGames = new Map();
+  state.archiveUrls = null;
   setFieldError(el.pendingError, '');
   state.recent = mergeRecent(storageData.imports, sameUser ? state.recent.filter(game => game.type) : []);
   if (document.activeElement !== el.usernameInput) {
@@ -827,6 +869,8 @@ async function refreshAll() {
     });
     if (seq !== state.loadSeq) return;
 
+    state.monthGames = result.monthGames;
+    if (result.archiveUrls.length > 1) state.archiveUrls = result.archiveUrls;
     state.recent = mergeRecent(storageData.imports, result.games);
     state.recentError = '';
 
@@ -894,7 +938,7 @@ async function handlePgnSubmit(event) {
   event.preventDefault();
   const pgn = el.pgnInput.value.trim();
   if (!pgn) {
-    setFieldError(el.pgnError, 'Paste a completed game PGN first.');
+    setFieldError(el.pgnError, 'Paste a Chess.com game link or finished PGN.');
     el.pgnInput.focus();
     return;
   }

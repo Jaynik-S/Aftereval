@@ -71,7 +71,7 @@ export async function prepareImport(pgn, pending = null) {
   const link = parseChessComGameUrl(headers.Link) || parseChessComGameUrl(headers.Site)
   const url = link?.canonicalUrl || ''
   if (link && parseChessComGameUrl(pending?.url) && !gameUrlsMatch(url, pending.url)) {
-    throw Error('This PGN belongs to a different game. Copy the detected game or import separately with + Paste PGN.')
+    throw Error('This PGN belongs to a different game. Copy the detected game or import separately with + Import Game.')
   }
   const reviewId = await stageReview(pgn, url)
   const imported = { reviewId, pgn, url, white, black, result, endTime: Date.now(),

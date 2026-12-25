@@ -352,7 +352,33 @@ try {
   assert.equal(await imported.locator('#recent-content').getByText('vs NewOpponent').count(), 1)
   assert.equal(await imported.locator('#recent-content').getByText('Imported', {exact:true}).count(),
     (await sw.evaluate(async () => (await chrome.storage.local.get('imports')).imports.length)) - 1)
+  // Synthetic finished game using the short link format, never the live website.
+  const shortLink = 'https://www.chess.com/game/190728462400'
+  const fullLink = shortLink.replace('/game/', '/game/live/')
+  published = [{ ...game, url: fullLink, pgn: '[Link "' + fullLink + '"]\n\n1. d4 d5 2. c4 1-0' }]
+  const links = await popup()
+  await links.click('#paste-toggle')
+  await links.waitForSelector('#refresh-btn:enabled')
+  await links.screenshot({ path: 'test-output/link-import.png' })
+  await links.fill('#pgn-input', shortLink + '1')
+  await links.click('#pgn-submit')
+  await links.locator('#pgn-error').filter({hasText: /not found/}).waitFor()
+  await links.fill('#pgn-input', shortLink)
+  const reviewFromLink = context.waitForEvent('page')
+  await links.click('#pgn-submit')
+  const linked = await reviewFromLink
+  await linked.getByText('Complete', {exact:true}).waitFor()
+  assert.equal(await linked.locator('.move-btn[data-ply="3"]').count(), 1)
   await sw.evaluate(() => chrome.storage.local.remove('username'))
+  const offlineLink = await popup()
+  await offlineLink.click('#paste-toggle')
+  await offlineLink.evaluate(link => { navigator.clipboard.readText = async () => link }, shortLink)
+  const cachedLink = context.waitForEvent('page')
+  await offlineLink.click('#pgn-clipboard')
+  const linkedAgain = await cachedLink
+  await linkedAgain.getByText('Cached', {exact:true}).waitFor()
+  assert.equal(linkedAgain.url(), linked.url())
+  console.log('Short game link, missing archive entry, full review and cached clipboard link OK')
   const localOnly = await popup()
   await localOnly.locator('#recent-content').getByText('NewOpponent').waitFor()
   await localOnly.click('#paste-toggle')
