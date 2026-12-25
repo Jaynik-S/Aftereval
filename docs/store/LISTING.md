@@ -1,7 +1,7 @@
 # Chrome Web Store Listing — Aftereval
 
 Copy-paste-ready reference for every tab in the Chrome Web Store Developer Dashboard.
-Facts are grounded in version `1.1.0` (`static/manifest.json`).
+Facts are grounded in version `1.2.0` (`static/manifest.json`).
 
 ---
 
@@ -12,7 +12,7 @@ Facts are grounded in version `1.1.0` (`static/manifest.json`).
 Aftereval
 ```
 
-### Short Summary (46 / 132 characters — matches `static/manifest.json`)
+### Short Summary (45 / 132 characters — matches `static/manifest.json`)
 ```text
 Full post-game chess review, right in Chrome.
 ```
@@ -21,37 +21,32 @@ Full post-game chess review, right in Chrome.
 > Note: The Chrome Web Store strips Markdown formatting. Paste the plain-text block below as written.
 
 ```text
-Aftereval brings full post-game chess review directly into Chrome, powered by Stockfish 19 running 100% locally in your browser. Review completed Chess.com games or any pasted PGN with accuracy scores, phase ratings, move classifications, tactical continuations, and interactive variation lines—with no account login, API key, or external analysis server.
+Review every finished chess game for free, right in Chrome. Aftereval runs Stockfish 19 Lite on your device so you can find the move that changed the game, compare alternatives, and play out what might have happened.
 
-PRIVATE & LOCAL BY DESIGN
-• Stockfish 19 Lite (WebAssembly) runs entirely on your device.
-• No accounts, no ads, no analytics, no telemetry, and no remote analysis servers.
-• Public game lookups use unauthenticated GET requests to api.chess.com with no cookies or credentials sent.
-• Automatic detection checks for a game-over dialog. The optional keyboard command opens Share and reads the finished game's PGN for local review.
+NEW IN 1.2 • TOP 3 MOVES
+Open the Moves tab to see up to three engine choices for the side to move. Each suggestion shows an evaluation and a short continuation when available. Click a move to follow the game or try a different line. Suggestions update as you explore, while the original game, evaluation graph, accuracy, and rating estimates stay intact.
 
-KEY FEATURES
-• Accuracy & Estimated Game Rating: Weighted win-probability accuracy (0–100) for White and Black, plus overall and phase-by-phase (Opening, Middlegame, Endgame) rating estimates.
-• 11 Move Classifications: Brilliant, Great, Best, Excellent, Good, Book, Forced, Inaccuracy, Mistake, Miss, and Blunder. Click any category in the Review breakdown to jump straight to those moves.
-• Always-Visible Evaluation Graph: Scrub or click along the graph to jump to any mainline position while switching between the Review and Moves tabs.
-• Show Best / Show Why / Show Line: Auto-play tactical continuations on critical moves with Pause/Resume, Replay, and Stop controls inside a variation branch without modifying your mainline game.
-• Interactive Variations: Drag or click pieces at any position to test "what-if" lines with live on-demand Stockfish arrows and evaluation updates.
-• One-Click Chess.com Workflow & PGN Import: Enter a public Chess.com username to browse recent completed games (up to the 10 most recent from the last 3 monthly archives), get a badge prompt when a game finishes, or import any standard PGN directly with Import Game.
-• Offline Review Library: Automatically caches your last 100 completed reviews locally so you can reopen them offline anytime.
-• 5 Synced Themes: Studio Charcoal, Archival Linen, Slate Nordic, Espresso & Walnut, and Midnight Graphite, synced live between the popup and review tab.
+The board also puts your side at the bottom when your saved Chess.com username matches a player. Press F to flip it anytime.
 
-KEYBOARD SHORTCUTS
-• Alt+A on a finished Chess.com game: Import from Share and start review (configurable in Chrome).
-• Left / Right Arrow: Step backward or forward (mainline or variation)
-• Home / Up Arrow and End / Down Arrow: Jump to start or end (or branch origin / end)
-• F: Flip the board
-• [ / ]: Switch between sibling variation lines
-• Esc: Return to mainline (or close the promotion picker)
-• Ctrl+Enter / Cmd+Enter (in Import Game): Start analysis immediately
+FIND THE TURNING POINT
+• Compare both players’ accuracy and estimated performance ratings for the whole game, opening, middlegame, and endgame.
+• Jump straight to a blunder, missed chance, or brilliant move from the interactive breakdown of 11 move categories.
+• Scrub the evaluation graph to see where the advantage changed hands.
 
-LIMITATIONS
-• Supports standard completed chess games from the starting position only (1-0, 0-1, 1/2-1/2). Chess960 and custom starting FENs are not currently supported.
-• Local single-thread Stockfish 19 Lite analysis (18,000 nodes / 38 ms per ply) is fast and practical, though shallower than cloud engine servers.
-• Requires Chrome 127 or newer.
+TRY ANOTHER LINE
+• Move pieces on the board or click a suggestion to explore a variation. Press Esc to return to the game.
+• Use Show Best, Show Why, or Show Line when available to watch a tactical sequence. Pause, replay, or stop at any point.
+• Step through moves with the arrow keys and switch between alternative lines with [ and ].
+
+START A REVIEW
+• Press Alt+A on a finished Chess.com game to import it from the Share dialog. You can customize the shortcut in Chrome.
+• Save a public Chess.com username to browse recent games, or paste a completed game into Import Game as PGN.
+• Reopen up to 100 saved reviews offline. Choose from five themes that stay in sync across the popup and review tab.
+
+LOCAL ANALYSIS
+No subscription, daily review limit, login, or API key required. Stockfish runs in your browser. Public game lookups send the username to Chess.com’s public API. Aftereval has no ads, analytics, or remote analysis service.
+
+Aftereval supports completed standard chess games from the usual starting position in Chrome 127 or later. Chess960 and custom starting positions are unsupported. Ratings are estimates of performance in a single game.
 
 OPEN SOURCE & CREDITS
 Aftereval is free and open-source software licensed under GPL-3.0.
@@ -73,11 +68,11 @@ Aftereval is an independent open-source project and is not affiliated with, spon
 | Asset File | Required Dimensions | Status / Notes |
 | --- | --- | --- |
 | `static/icon128.png` | `128 × 128` PNG | Store icon (already in repo) |
-| `docs/store/01-review-moves.png` | `1280 × 800` PNG (or JPEG, no alpha) | Screenshot 1: Main review tab with board, eval bar/graph, best-move arrow, and move list |
+| `docs/store/01-review-moves.png` | `1280 × 800` PNG (or JPEG, no alpha) | Screenshot 1: Top 3 Moves with scores and continuations on the mainline |
 | `docs/store/02-review-summary.png` | `1280 × 800` PNG | Screenshot 2: Review summary tab with accuracy, phase ratings, and move totals |
 | `docs/store/03-breakdown-expanded.png` | `1280 × 800` PNG | Screenshot 3: Expanded classification breakdown synced to board & eval graph |
 | `docs/store/04-show-continuation.png` | `1280 × 800` PNG | Screenshot 4: Show Best / Show Line tactical continuation playback |
-| `docs/store/05-themes-variations.png` | `1280 × 800` PNG | Screenshot 5: Interactive variation line + alternate theme showcase (e.g., Archival Linen) |
+| `docs/store/05-themes-variations.png` | `1280 × 800` PNG | Screenshot 5: Top 3 Moves inside a variation in Archival Linen |
 | `docs/store/promo-small-440x280.png` | `440 × 280` PNG (required for featuring) | Small promo tile |
 | `docs/store/promo-marquee-1400x560.png` | `1400 × 560` PNG (optional) | Marquee promo tile |
 
@@ -146,14 +141,15 @@ TEST 1 — Quick PGN Analysis (no network needed)
 3. Paste this short game and click "Analyze PGN" (or press Ctrl+Enter):
    1. f3 e5 2. g4 Qh4# 0-1
 4. A new review tab opens and runs Stockfish 19 Lite locally in WebAssembly. Verify the evaluation bar/graph, move list, Review summary (accuracy & phase ratings), and move classification breakdown.
-5. Repeat with the Opera Game PGN to see tactical continuations ("Show Best" / "Show Line"):
+5. In Moves, go to the starting position and click a suggested alternative to f3. Verify the suggestions update in the variation. Press Esc to return.
+6. Repeat with the Opera Game PGN to see tactical continuations ("Show Best" / "Show Line"):
    [Event "Paris"]
    [White "Morphy, Paul"]
    [Black "Duke Karl / Count Isouard"]
    [Result "1-0"]
 
    1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0
-6. On move 16. Qb8+ or earlier critical moves, click "Show Line" / "Show Best" to watch the variation auto-play. Press Esc to return to the mainline.
+7. On move 16. Qb8+ or earlier critical moves, click "Show Line" / "Show Best" to watch the variation auto-play. Press Esc to return to the mainline.
 
 TEST 2 — Public Chess.com Username Lookup (no login needed)
 1. Open the Aftereval popup and click "Set username".
@@ -171,9 +167,9 @@ TEST 3 — Offline Saved Library & Theme Switcher
 
 ## 4. Distribution & Pre-Submit Checklist
 
-- [ ] **Build & Package:** Run `npm run package` to produce `release/aftereval-1.1.0.zip`.
-- [ ] **Upload Package:** Upload `release/aftereval-1.1.0.zip` in the Developer Dashboard.
-- [ ] **Manifest Check:** Confirm `manifest.json` version is `1.1.0`, `minimum_chrome_version` is `127`, and `description` matches the Store Listing short summary.
+- [ ] **Build & Package:** Run `npm run package` to produce `release/aftereval-1.2.0.zip`.
+- [ ] **Upload Package:** Upload `release/aftereval-1.2.0.zip` in the Developer Dashboard.
+- [ ] **Manifest Check:** Confirm `manifest.json` version is `1.2.0`, `minimum_chrome_version` is `127`, and `description` matches the Store Listing short summary.
 - [ ] **Privacy Policy Live:** Verify `https://github.com/Jaynik-S/Aftereval/blob/main/PRIVACY.md` is pushed and publicly accessible (HTTP 200) on `main`.
 - [ ] **Visual Assets Uploaded:** Upload `static/icon128.png`, the five `1280 × 800` screenshots, and `promo-small-440x280.png` (plus optional `promo-marquee-1400x560.png`).
 - [ ] **Account — Contact Email Verification:** Verify the developer contact email in the Chrome Web Store **Account** tab (must be verified before publishing).
