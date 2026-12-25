@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { startReview } from './session.js';
 import { playerOrientation } from './game.js';
+import { storedCandidates } from './top-moves.js';
 import { createEngine } from './uci.js';
 import {
   computeMaterial,
@@ -125,6 +126,7 @@ function createController() {
     tabSummary: /** @type {HTMLButtonElement | null} */ (document.getElementById('tab-summary')),
     panelMoves: document.getElementById('panel-moves'),
     panelSummary: document.getElementById('panel-summary'),
+    topMoves: document.getElementById('top-moves'),
     summaryStrip: /** @type {HTMLButtonElement | null} */ (document.getElementById('summary-strip')),
     stripAccW: document.getElementById('strip-acc-w'),
     stripAccB: document.getElementById('strip-acc-b'),
@@ -159,7 +161,10 @@ function createController() {
   };
 
   const themeController = initTheme(els.themeSelect);
-  const variationScheduler = createVariationScheduler({ createEngine });
+  const variationScheduler = createVariationScheduler({
+    createEngine: () => createEngine({ multiPV: 3 }),
+  });
+  let searchTimer = 0;
 
   const board = createBoard(els.boardContainer, {
     onMove: (move) => handleBoardMove(move),
@@ -187,7 +192,7 @@ function createController() {
     boardResizeObserver: null,
     variationStore: null,
     resumeNode: null,
-    varEval: { key: null, score: null, pending: false, error: null },
+    positionEval: { pos: null, score: null, error: null },
     activeTab: 'summary',
     autoSwitchDone: false,
     autoSwitchTimer: 0,
@@ -472,8 +477,8 @@ function createController() {
     const terminal = pos.terminal;
     const evalScore = terminal
       ? terminal.score
-      : state.varEval.key === pos.uciPosition
-        ? state.varEval.score
+      : state.positionEval.pos === pos
+        ? state.positionEval.score
         : null;
     const evalInfo = formatEval(evalScore, terminal?.result || null);
 
@@ -498,7 +503,7 @@ function createController() {
     }
 
     const activeError =
-      state.varEval.key === pos.uciPosition ? state.varEval.error : null;
+      state.positionEval.pos === pos ? state.positionEval.error : null;
     if (activeError) {
       const errSpan = document.createElement('span');
       errSpan.className = 'move-card-pending';
@@ -982,68 +987,94 @@ function createController() {
     els.btnLast.disabled = !state.resumeNode && state.ply >= max;
   }
 
-  function scheduleBranchEval(pos) {
-    if (!pos.isExploring) {
-      variationScheduler.cancel();
-      state.varEval = { key: null, score: null, pending: false, error: null };
-      return;
-    }
-
-    const key = pos.uciPosition;
-    if (pos.terminal) {
-      variationScheduler.cancel();
-      state.varEval = { key, score: pos.terminal.score, pending: false, error: null };
-      return;
-    }
-
-    const cached = variationScheduler.getCached(key);
-    if (cached) {
-      variationScheduler.cancel();
-      state.varEval = { key, score: cached, pending: false, error: null };
-      if (linePlayer.isActive()) {
-        const pv = Array.isArray(cached.pv) ? cached.pv : cached.best ? [cached.best] : [];
-        linePlayer.supplyExtension(pv, { mate: cached.mate ?? null });
+  function renderTopMoves(pos, lines, message = '') {
+    const root = els.topMoves;
+    const count = Math.min(3, pos.legalMoves.length);
+    root.style.setProperty('--rows', String(Math.max(1, count)));
+    root.textContent = message;
+    for (const line of lines) {
+      const move = pos.legalMoves.find(m => m.lan === line.best);
+      if (!move) continue;
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'top-move';
+      const info = formatEval(line);
+      const score = document.createElement('span');
+      score.className = 'move-card-eval';
+      if (info.side === 'w') score.classList.add('move-card-eval--white');
+      if (info.side === 'b') score.classList.add('move-card-eval--black');
+      score.textContent = info.text;
+      const label = document.createElement('strong');
+      label.textContent = formatMoveLabel(move, pos.ply);
+      const pv = document.createElement('span');
+      pv.className = 'top-move-pv';
+      if (Array.isArray(line.pv) && line.pv[0] === move.lan) {
+        const chess = new Chess(move.after);
+        const continuation = [];
+        for (const uci of line.pv.slice(1, 6)) {
+          try {
+            continuation.push(chess.move(parseUci(uci)).san);
+          } catch {
+            break; // A stored continuation may be truncated or invalid.
+          }
+        }
+        pv.textContent = continuation.join(' ');
       }
+      row.append(score, label, pv);
+      row.addEventListener('click', () => handleBoardMove(move));
+      root.appendChild(row);
+    }
+  }
+
+  function schedulePositionEval(pos) {
+    const key = pos.uciPosition;
+    if (!pos.isExploring && state.activeTab !== 'moves') {
+      if (!state.positionEval.pos) return;
+      clearTimeout(searchTimer);
+      variationScheduler.cancel();
+      state.positionEval = { pos: null, score: null, error: null };
+      return;
+    }
+    // Full-game progress also triggers renders. Never restart a pending search.
+    if (state.positionEval.pos === pos) return;
+    clearTimeout(searchTimer);
+    variationScheduler.cancel();
+    state.positionEval = { pos, score: pos.terminal?.score ?? null, error: null };
+    if (pos.terminal) {
+      renderTopMoves(pos, [], pos.terminal.label);
       return;
     }
 
-    if (
-      state.varEval.key === key &&
-      (state.varEval.pending || state.varEval.score !== null || state.varEval.error !== null)
-    ) {
-      return;
+    function finish(score, error = null) {
+      if (state.positionEval.pos !== pos) return;
+      state.positionEval = { pos, score, error };
+      renderTopMoves(pos, score?.lines ?? [], error ? 'Engine unavailable' : '');
+      if (pos.isExploring && linePlayer.isActive()) {
+        const pv = score?.pv ?? (score?.best ? [score.best] : []);
+        linePlayer.supplyExtension(pv, { mate: score?.mate ?? null });
+      }
     }
 
-    state.varEval = { key, score: null, pending: true, error: null };
-    variationScheduler.request({
-      key,
-      position: pos.uciPosition,
-      turn: pos.turn,
-      onResult: (score) => {
-        const cur = state.variationStore?.getCurrentPosition(state.ply);
-        if (!cur?.isExploring || cur.uciPosition !== key) return;
-        state.varEval = { key, score, pending: false, error: null };
-        if (linePlayer.isActive()) {
-          const pv = Array.isArray(score?.pv) ? score.pv : score?.best ? [score.best] : [];
-          linePlayer.supplyExtension(pv, { mate: score?.mate ?? null });
-        }
-        renderAll({ scrollMoves: false });
-      },
-      onError: (err) => {
-        const cur = state.variationStore?.getCurrentPosition(state.ply);
-        if (!cur?.isExploring || cur.uciPosition !== key) return;
-        state.varEval = {
-          key,
-          score: null,
-          pending: false,
-          error: err?.message || 'Engine error',
-        };
-        if (linePlayer.isActive()) {
-          linePlayer.supplyExtension([]);
-        }
-        renderAll({ scrollMoves: false });
-      },
-    });
+    const stored = !pos.isExploring && state.scores[pos.anchorPly];
+    const cached = variationScheduler.getCached(key);
+    if (cached) return finish(cached);
+    const lines = storedCandidates(stored, pos.legalMoves);
+    if (lines) return finish({ ...stored, lines });
+
+    renderTopMoves(pos, [], 'Finding top moves…');
+    searchTimer = window.setTimeout(() => {
+      variationScheduler.request({
+        key, position: key, turn: pos.turn, legalCount: pos.legalMoves.length,
+        onResult: score => {
+          finish(score);
+          if (pos.isExploring) renderAll();
+        },
+        onError: err => {
+          finish(null, err?.message || 'Engine error');
+          if (pos.isExploring) renderAll();
+        },
+      });
+    }, 90);
   }
 
   function buildReviewSummary() {
@@ -1393,9 +1424,10 @@ function createController() {
     if (focus) {
       (isMoves ? els.tabMoves : els.tabSummary)?.focus();
     }
-    if (isMoves && state.initialized) {
-      const pos = state.variationStore?.getCurrentPosition(state.ply) || null;
-      syncMoveList(true, pos);
+    if (state.initialized) {
+      const pos = state.variationStore.getCurrentPosition(state.ply);
+      schedulePositionEval(pos);
+      if (isMoves) syncMoveList(true, pos);
     }
   }
 
@@ -1584,9 +1616,9 @@ function createController() {
     if (state.ply < 0) state.ply = 0;
 
     const pos = state.variationStore.getCurrentPosition(state.ply);
-    scheduleBranchEval(pos);
+    schedulePositionEval(pos);
     const { isExploring, anchorPly, activeNode } = pos;
-    const score = isExploring ? state.varEval.score : state.scores[anchorPly];
+    const score = isExploring ? state.positionEval.score : state.scores[anchorPly];
     // A review arrow compares a played move. A variation suggests the next move.
     const suggested = isExploring ? score : state.scores[Math.max(0, anchorPly - 1)];
     board.update({
@@ -1811,6 +1843,7 @@ function createController() {
     cancelAutoSwitch();
     linePlayer.cancel();
     themeController.destroy();
+    clearTimeout(searchTimer);
     variationScheduler.dispose();
   });
 

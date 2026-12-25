@@ -118,6 +118,9 @@ try {
   await tab.waitForFunction(() => document.querySelector('#tab-moves')?.getAttribute('aria-selected') === 'true', null, { timeout: 6000 })
   assert.equal(await tab.locator('#graph-container').isVisible(), true)
 
+  await tab.locator('.top-move').nth(2).waitFor()
+  const suggestionsHeight = (await tab.locator('#top-moves').boundingBox()).height
+  assert.equal((await tab.locator('#graph-container').boundingBox()).y, graphBox.y)
   // Manually returning to Review stays there (no second auto-switch) and supports interactive breakdown expansion
   await tab.click('#summary-strip')
   assert.equal(await tab.locator('#tab-summary').getAttribute('aria-selected'), 'true')
@@ -160,6 +163,9 @@ try {
   assert.equal(await ply(), '75')
   assert.ok(await tab.locator('.best-arrow-path').getAttribute('d'))
   assert.equal(await tab.locator('.board-badge').count(), 1)
+  await tab.locator('.top-move').nth(2).waitFor()
+  assert.equal((await tab.locator('#top-moves').boundingBox()).height, suggestionsHeight)
+  assert.ok((await tab.locator('.top-move strong').allTextContents()).every(label => label.startsWith('38... ')))
   await tab.screenshot({ path: 'test-output/desktop.png' })
   const top = () => tab.locator('#player-top').innerText()
   const player = await top()
@@ -177,7 +183,7 @@ try {
   await pause(200)
   await tab.screenshot({ path: 'test-output/mobile.png', fullPage: true })
   assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-  assert.equal(workers, 1)
+  assert.equal(workers, 2)
   offline = true
   await context.setOffline(true)
   const saved = await popup()
@@ -190,13 +196,15 @@ try {
   await cached.getByText('Cached', {exact:true}).waitFor()
   console.log('Cached reopen', Date.now() - reopen, 'ms')
   assert.equal(await cached.locator('#tab-summary').getAttribute('aria-selected'), 'true')
+  assert.equal(workers, 2) // No interactive worker while the cached summary is open.
   await cached.click('#tab-moves')
   assert.equal(await cached.locator('#tab-moves').getAttribute('aria-selected'), 'true')
-  assert.equal(workers, 1)
+  await cached.locator('.top-move').nth(2).waitFor()
+  assert.equal(workers, 3)
   await verifyExploration(cached, sw)
-  assert.equal(workers, 2)
+  assert.equal(workers, 3)
   await verifyMigration(cached, sw)
-  assert.equal(workers, 2)
+  assert.equal(workers, 4)
   offline = false
   await context.setOffline(false)
   await site.evaluate(() => document.querySelector('div').hidden = true)
@@ -221,7 +229,7 @@ try {
   await paste.fill('#pgn-input', '1. e4 e5 *')
   await paste.click('#pgn-submit')
   await paste.waitForSelector('#pgn-error')
-  assert.equal(workers, 2)
+  assert.equal(workers, 4)
   await paste.fill('#pgn-input', '1. f3 e5 2. g4 Qh4# 0-1')
   const pasted = context.waitForEvent('page')
   await paste.click('#pgn-submit')
@@ -230,6 +238,8 @@ try {
   // Stepping through moves cancels auto-switch cleanly while keeping Review accessible
   await short.keyboard.press('End')
   await short.click('#tab-moves')
+  assert.equal(await short.locator('.top-move').count(), 0)
+  assert.match(await short.innerText('#top-moves'), /Checkmate/)
   assert.equal(await short.locator('#move-card-eval').innerText(), '0-1')
   // Short unrated game: Opening has grounded predicted ratings; Middlegame & Endgame gracefully show —
   await short.click('#tab-summary')
@@ -260,6 +270,11 @@ try {
 
   // Verify Chess.com-style Show / Play tactical continuation on Opera Game 16. Qb8+ (ply 31)
   await liveReview.click('.move-btn[data-ply="31"]')
+  await liveReview.locator('.top-move').click()
+  assert.match(await liveReview.innerText('#move-card-title'), /Nxb8.*Forced/)
+  assert.equal(await liveReview.locator('#btn-return-mainline').isVisible(), false)
+  await liveReview.keyboard.press('ArrowLeft')
+  assert.deepEqual(await liveReview.locator('.top-move strong').allTextContents(), ['16... Nxb8'])
   const showBtn = liveReview.locator('.show-btn').first()
   await showBtn.waitFor()
   await liveReview.screenshot({ path: 'test-output/show-btn-opera.png' })
