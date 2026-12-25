@@ -24,7 +24,6 @@ import {
   createLinePlayer,
   getContinuationActions,
 } from './continuation.js';
-import { initWaitingView } from './waiting.js';
 
 const PHASE_LABELS = {
   opening: 'Opening',
@@ -1899,9 +1898,4 @@ function createController() {
   return { init };
 }
 
-const start = () => createController().init();
-if (location.hash.startsWith('#waiting/')) {
-  initWaitingView(location.hash.slice('#waiting/'.length), start);
-} else {
-  start();
-}
+createController().init();

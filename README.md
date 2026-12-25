@@ -94,7 +94,7 @@ npm run build
 2. Pin **Aftereval**, open its popup, and enter your **Chess.com username** (reload open Chess.com tabs once).
 3. Finish a game and click **Analyze**. Aftereval checks the current UTC month first and fetches older history only as needed.
 
-If the game is still missing, use **Share** on Chess.com to copy the finished PGN, then click **Analyze from clipboard** in Aftereval. The clipboard needs the full game text, including its result. You can also click **Open review** before copying. That tab stays open while you switch back to Chess.com, accepts a paste or a single `.pgn` file up to 100 KB, and lets you check the archive again manually.
+If the game is still missing, use **Share** on Chess.com to copy the finished PGN, then click **Analyze from clipboard** in Aftereval. The clipboard needs the full game text, including its result. You can also use **+ Paste PGN** or refresh the popup to check the archive again.
 
 For a standalone import, use **+ Paste PGN** with [`test/sample.pgn`](test/sample.pgn) or `1. f3 e5 2. g4 Qh4# 0-1`. The last 10 imports are available locally in **Recent** even without a username. A matching Chess.com game link lets Aftereval combine an import with its public archive entry.
 

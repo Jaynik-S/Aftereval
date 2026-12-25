@@ -318,23 +318,6 @@ describe('createArchiveClient', () => {
     }
   });
 
-  it('finds only the exact type and id in the detected UTC month', async () => {
-    const { client, requests } = fixture({
-      [dec]: jsonResponse({ games: [makeGame(555), makeGame(777, { url: 'https://www.chess.com/game/daily/777' })] }),
-      [nov]: jsonResponse({}, { status: 404 }),
-    });
-    const find = (path, at = Date.UTC(2026, 11, 31, 23, 59, 59)) =>
-      client.findPendingGame({ username: 'Alice', url: 'https://www.chess.com/' + path, at });
-    assert.equal((await find('live/game/555?tab=review')).type, 'live');
-    assert.equal((await find('daily/game/777')).type, 'daily');
-    assert.equal(await find('game/daily/555'), null);
-    assert.equal(await find('game/live/999'), null);
-    assert.equal(await find('game/live/555', Date.UTC(2026, 10, 30)), null);
-    assert.equal(await find('game/live/555', 0), null);
-    assert.equal(await find('play'), null);
-    assert.deepEqual(requests, [dec, dec, dec, dec, nov]);
-  });
-
   it('serializes concurrent requests so only one fetch is in flight at a time', async () => {
     let inFlight = 0;
     let maxInFlight = 0;

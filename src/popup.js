@@ -54,7 +54,6 @@ const state = {
   savedError: '',
   recent: [],
   recentLoading: false,
-  checkedAt: 0,
   recentError: '',
   pendingGame: null,
   activeTab: 'recent',
@@ -308,20 +307,6 @@ async function importClipboard(pending = null) {
   }
 }
 
-async function openWaiting(pending) {
-  if (state.isOpening) return;
-  state.isOpening = true;
-  try {
-    const opened = await chrome.runtime.sendMessage({ type: 'wait', key: pending.key, checkedAt: state.checkedAt });
-    if (!opened) throw Error();
-    window.close();
-  } catch {
-    setFieldError(el.pendingError, 'Could not open this game. Refresh and try again.');
-  } finally {
-    state.isOpening = false;
-  }
-}
-
 function setSettingsOpen(open, { focus = false } = {}) {
   if (open && !el.pgnPanel.hidden) {
     setPgnPanelOpen(false);
@@ -566,8 +551,7 @@ function renderPending() {
       }
       el.pendingBody.append(makeEl('p', 'pending-note', note));
     }
-    action('Open review', () => openWaiting(pending), 'btn btn-primary btn-compact');
-    action('Analyze from clipboard', () => importClipboard(pending));
+    action('Analyze from clipboard', () => importClipboard(pending), 'btn btn-primary btn-compact');
   }
 
   action(
@@ -793,7 +777,6 @@ async function refreshAll() {
   const sameUser = state.username === storageData.username;
   state.username = storageData.username;
   state.pending = storageData.pending;
-  state.checkedAt = 0;
   setFieldError(el.pendingError, '');
   state.recent = mergeRecent(storageData.imports, sameUser ? state.recent.filter(game => game.type) : []);
   if (document.activeElement !== el.usernameInput) {
@@ -859,7 +842,6 @@ async function refreshAll() {
       if (seq !== state.loadSeq) return;
 
       state.pendingGame = lookup.game;
-      if (!lookup.game) state.checkedAt = Date.now();
     }
   } catch (err) {
     if (seq !== state.loadSeq) return;

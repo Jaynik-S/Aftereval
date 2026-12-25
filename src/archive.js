@@ -498,21 +498,6 @@ export function createArchiveClient(options = {}) {
     };
   }
 
-  async function findPendingGame(pending) {
-    const target = parseChessComGameUrl(pending?.url);
-    if (!target || !pending.username) return null;
-    const username = normalizeUsername(pending.username);
-    const archiveUrl = buildMonthArchiveUrl(username, pending.at);
-    if (!archiveUrl) return null;
-    try {
-      const entries = await fetchMonthGames(archiveUrl, username);
-      return entries.find(game => gameKey(game) === gameKey(target)) ?? null;
-    } catch (err) {
-      if (err.code === 'NOT_FOUND') return null;
-      throw err;
-    }
-  }
-
   async function findGameByUrl(rawUsername, targetUrl, opts = {}) {
     const parsedTarget = parseChessComGameUrl(targetUrl);
     if (!parsedTarget) {
@@ -589,6 +574,5 @@ export function createArchiveClient(options = {}) {
     fetchMonthGames,
     fetchRecentGames,
     findGameByUrl,
-    findPendingGame,
   };
 }

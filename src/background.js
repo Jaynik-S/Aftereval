@@ -10,18 +10,7 @@ chrome.runtime.onInstalled.addListener(initialize)
 chrome.runtime.onStartup.addListener(initialize)
 
 async function handle(message, sender) {
-  const popup = sender.url === chrome.runtime.getURL('popup.html')
-  const review = sender.url?.split('#')[0] === chrome.runtime.getURL('review.html')
-  if (popup || (review && message.type === 'dismiss')) {
-    if (message.type === 'wait') {
-      /** @type {{pending?: {key: string, url: string, at: number}, username?: string}} */
-      const { pending, username = '' } = await local.get(['pending', 'username'])
-      if (!pending || pending.key !== message.key) throw Error('Game reminder changed')
-      const snapshot = { ...pending, username, checkedAt: message.checkedAt }
-      await chrome.storage.session.set({ ['waiting:' + pending.key]: snapshot })
-      await chrome.tabs.create({ url: chrome.runtime.getURL('review.html#waiting/' + pending.key) })
-      return
-    }
+  if (sender.url === chrome.runtime.getURL('popup.html')) {
     if (message.type === 'open') {
       if (!/^[a-f0-9]{64}$/.test(message.id)) throw Error('Invalid review ID')
       await chrome.tabs.create({ url: chrome.runtime.getURL('review.html#' + message.id) })
