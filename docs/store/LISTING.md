@@ -21,30 +21,30 @@ Full post-game chess review, right in Chrome.
 > Note: The Chrome Web Store strips Markdown formatting. Paste the plain-text block below as written.
 
 ```text
-Aftereval is a free, fluid alternative to Chess.com Diamond’s Game Review for post-game analysis. Review as many games as you like, right in Chrome. Jump to a turning point on the evaluation graph, compare Stockfish’s top three moves, and play out an alternative without losing your place in the game.
-
-NEW IN 1.2 • TOP 3 MOVES
-Open the Moves tab to see up to three engine choices for the side to move. Each suggestion shows an evaluation and a short continuation when available. Click a move to follow the game or try a different line. Suggestions update as you explore, while the original game, evaluation graph, accuracy, and rating estimates stay intact.
-
-The board also puts your side at the bottom when your saved Chess.com username matches a player. Press F to flip it anytime.
-
-FIND THE TURNING POINT
-• Compare both players’ accuracy and estimated performance ratings for the whole game, opening, middlegame, and endgame.
-• Jump straight to a blunder, missed chance, or brilliant move from the interactive breakdown of 11 move categories.
-• Scrub the evaluation graph to see where the advantage changed hands.
-
-TRY ANOTHER LINE
-• Move pieces on the board or click a suggestion to explore a variation. Press Esc to return to the game.
-• Use Show Best, Show Why, or Show Line when available to watch a tactical sequence. Pause, replay, or stop at any point.
-• Step through moves with the arrow keys and switch between alternative lines with [ and ].
+Aftereval is a free, fluid alternative to Chess.com Diamond’s Game Review for post-game analysis. Review as many finished games as you like, right in Chrome. Stockfish 19 Lite runs on your device, so you can see where the game turned, understand missed opportunities, and try different moves at your own pace.
 
 START A REVIEW
-• Press Alt+A on a finished Chess.com game to import it from the Share dialog. You can customize the shortcut in Chrome.
 • Save a public Chess.com username to browse recent games, or paste a completed game into Import Game as PGN.
-• Reopen up to 100 saved reviews offline. Choose from five themes that stay in sync across the popup and review tab.
+• Press Alt+A on a finished Chess.com game to import it from the Share dialog. You can customize the shortcut in Chrome.
+• When your saved username matches a player, the board opens with your side at the bottom. Press F to flip it anytime.
+
+UNDERSTAND YOUR GAME
+• Compare both players’ accuracy and estimated performance ratings for the whole game, opening, middlegame, and endgame.
+• Explore 11 move categories, from brilliant moves to blunders. Select a category to see the moves and jump straight to any of them.
+• Scrub the evaluation graph to find where the advantage changed hands. The graph stays visible as you switch between the Review and Moves tabs.
+
+EXPLORE ALTERNATIVES
+• Compare up to three Stockfish suggestions for the current position, each with an evaluation and a short continuation when available.
+• Click a suggestion or move a piece to try another line. The engine updates its suggestions as you explore, while the original moves, graph, accuracy, and rating estimates stay intact.
+• Use Show Best, Show Why, or Show Line when available to watch a tactical sequence. Pause, replay, or stop at any point.
+• Step through moves with the arrow keys, switch between variations with [ and ], and press Esc to return to the game.
+
+YOUR REVIEW LIBRARY
+• Reopen up to 100 saved reviews offline.
+• Choose from five themes that stay in sync across the popup and review tab.
 
 LOCAL ANALYSIS
-No subscription, daily review limit, login, or API key required. Stockfish runs in your browser. Public game lookups send the username to Chess.com’s public API. Aftereval has no ads, analytics, or remote analysis service.
+No subscription, daily review limit, login, or API key required. Public game lookups send the username to Chess.com’s public API. Aftereval has no ads, analytics, or remote analysis service.
 
 Aftereval supports completed standard chess games from the usual starting position in Chrome 127 or later. Chess960 and custom starting positions are unsupported. Ratings are estimates of performance in a single game.
 
