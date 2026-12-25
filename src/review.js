@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js';
 import { startReview } from './session.js';
+import { playerOrientation } from './game.js';
 import { createEngine } from './uci.js';
 import {
   computeMaterial,
@@ -1730,6 +1731,12 @@ function createController() {
     renderAll({ scrollMoves: false });
   }
 
+  function onUsernameChange(changes, area) {
+    if (area !== 'local' || !changes.username || !state.initialized) return;
+    const orientation = playerOrientation(state.game.headers, changes.username.newValue);
+    if (orientation !== state.orientation) flipBoard();
+  }
+
   function onUpdate(payload) {
     if (!payload || !payload.game) return;
     const firstLoad = !state.initialized;
@@ -1781,6 +1788,7 @@ function createController() {
   }
 
   // Bind controls
+  chrome.storage.onChanged.addListener(onUsernameChange);
   els.btnFirst.addEventListener('click', stepFirst);
   els.btnPrev.addEventListener('click', stepPrev);
   els.btnNext.addEventListener('click', stepNext);
@@ -1799,6 +1807,7 @@ function createController() {
   els.panelSummary?.addEventListener('keydown', stopAutoOnStatsInteraction);
 
   window.addEventListener('pagehide', () => {
+    chrome.storage.onChanged.removeListener(onUsernameChange);
     cancelAutoSwitch();
     linePlayer.cancel();
     themeController.destroy();

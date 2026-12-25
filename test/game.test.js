@@ -12,6 +12,14 @@ test('rejects unfinished, inconsistent, illegal, and nonstandard games', () => {
   }
 })
 
+test('orients toward the saved username using real player tags only', () => {
+  const pgn = '[White "Alice"]\n[Black " J4YN1K "]\n\n1. e4 e5 0-1'
+  assert.equal(parseGame(pgn, ' j4yn1k ').orientation, 'b')
+  assert.equal(parseGame(pgn, 'ALICE').orientation, 'w')
+  assert.equal(parseGame(pgn, 'someone_else').orientation, 'w')
+  assert.equal(parseGame('1. e4 1-0', 'black').orientation, 'w')
+})
+
 test('extracts main line, orientation and mate from a game with clocks', () => {
   const game = parseGame('[Black "Bob"]\n[WhiteElo "1410"]\n\n1. f3 {[%clk 0:04:56]} e5 2. g4 Qh4# 0-1','bob')
   assert.equal(game.orientation, 'b')

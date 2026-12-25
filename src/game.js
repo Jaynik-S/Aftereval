@@ -2,6 +2,13 @@ import { Chess, DEFAULT_POSITION } from 'chess.js'
 
 const results = ['1-0', '0-1', '1/2-1/2']
 
+export function playerOrientation(headers, username) {
+  const user = typeof username === 'string' ? username.trim().toLowerCase() : ''
+  // Match the actual PGN tags, never the placeholder name "Black".
+  return user && headers.Black?.trim().toLowerCase() === user &&
+    headers.White?.trim().toLowerCase() !== user ? 'b' : 'w'
+}
+
 export function parseGame(pgn, username = '') {
   if (typeof pgn !== 'string' || !pgn.trim() || pgn.length > 100000) {
     throw Error('Paste one complete game, up to 100,000 characters.')
@@ -24,7 +31,7 @@ export function parseGame(pgn, username = '') {
   const history = chess.history({ verbose: true })
   if (!history.length || history.some(move => move.san === '--')) throw Error('Include the moves of a completed game.')
   const player = side => ({
-    name: h[side] && h[side] !== '?' ? h[side] : side,
+    name: h[side]?.trim() && h[side].trim() !== '?' ? h[side].trim() : side,
     rating: /^\d+$/.test(h[side + 'Elo']) ? Number(h[side + 'Elo']) : null,
   })
   const white = player('White')
@@ -34,7 +41,7 @@ export function parseGame(pgn, username = '') {
   return {
     headers: h,
     white, black, result, moves,
-    orientation: black.name.toLowerCase() === username.toLowerCase() ? 'b' : 'w',
+    orientation: playerOrientation(h, username),
     fens: [DEFAULT_POSITION, ...history.map(move => move.after)],
     checkmate: chess.isCheckmate(), drawn: chess.isDraw() && result === '1/2-1/2',
   }
