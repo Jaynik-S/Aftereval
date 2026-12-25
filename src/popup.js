@@ -970,6 +970,14 @@ function handleTabKeydown(event) {
 }
 
 function bindEvents() {
+  chrome.commands.getAll().then(commands => {
+    const command = commands.find(item => item.name === 'analyze-finished-game');
+    document.getElementById('shortcut-key').textContent = command?.shortcut || 'Unassigned';
+  });
+  document.getElementById('shortcut-settings').addEventListener('click', () => {
+    chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+  });
+
   el.pasteToggle.addEventListener('click', () => {
     const isOpen = el.pgnPanel.hidden;
     setPgnPanelOpen(isOpen, { focus: isOpen });
@@ -1024,3 +1032,15 @@ function bindEvents() {
 bindEvents();
 setActiveTab('recent');
 refreshAll();
+
+// A shortcut can fail while the game-over popup is already open.
+function showShortcutError(message) {
+  if (typeof message !== 'string' || !message) return;
+  setPgnPanelOpen(true, { focus: true });
+  setFieldError(el.pgnError, message);
+  chrome.storage.session.remove('shortcutError');
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'session') showShortcutError(changes.shortcutError?.newValue);
+});
+chrome.storage.session.get('shortcutError').then(data => showShortcutError(data.shortcutError));

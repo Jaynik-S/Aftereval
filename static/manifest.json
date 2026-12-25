@@ -9,6 +9,14 @@
   "permissions": ["storage"],
   "host_permissions": ["https://api.chess.com/*"],
   "background": {"service_worker":"background.js"},
+  "commands": {
+    "analyze-finished-game": {
+      "suggested_key": {
+        "default": "Alt+A"
+      },
+      "description": "Analyze finished Chess.com game"
+    }
+  },
   "content_scripts": [{
     "matches":["https://www.chess.com/*","https://chess.com/*"],
     "js":["detect.js"]

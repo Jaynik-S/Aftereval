@@ -1,5 +1,21 @@
-// Observe only the presence of a visible end-of-game dialog. Never read the board,
-// moves, player details, cookies or page scripts. Chess.com can navigate in-place.
+import { exportFinishedPgn } from './share.js'
+
+// Automatic detection observes only the end-of-game dialog. Share access is
+// separate and runs exclusively in response to the extension's keyboard command.
+let exporting = false
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type !== 'export-finished-pgn' || sender.id !== chrome.runtime.id || sender.tab) return
+  if (exporting) {
+    respond({ error: 'A game export is already in progress.' })
+    return
+  }
+  exporting = true
+  exportFinishedPgn()
+    .then(respond, err => respond({ error: err.message }))
+    .finally(() => { exporting = false })
+  return true
+})
+
 const routes = /^\/(?:game|live|play|daily|computer)(?:\/|$)/
 const dialogs = [
   '.game-over-modal', '.game-over-modal-component', '.game-over-modal-container',

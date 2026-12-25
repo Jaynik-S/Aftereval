@@ -9,7 +9,7 @@
     "package": "node scripts/package.js",
     "store-assets": "npm run build && node scripts/store-assets.js",
     "test": "node --test test/*.test.js",
-    "smoke": "npm run build && node scripts/smoke.js",
+    "smoke": "npm run build && node scripts/smoke.js && node scripts/shortcut-smoke.js",
     "typecheck": "tsc -p jsconfig.json"
   },
   "dependencies": {

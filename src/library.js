@@ -1,5 +1,5 @@
 import { parseGame } from './game.js'
-import { DEFAULT_RECENT_LIMIT, gameUrlsMatch, parseChessComGameUrl } from './archive.js'
+import { DEFAULT_RECENT_LIMIT, gameUrlsMatch, parseChessComGameUrl, parseGameLink } from './archive.js'
 
 // Keep PGNs out of tab URLs. Imports are available even before analysis finishes.
 const local = chrome.storage.local
@@ -67,15 +67,38 @@ export async function preparePgn(pgn, url) {
 export async function prepareImport(pgn, pending = null) {
   pgn = pgn.trim()
   const game = parseGame(pgn)
-  const { headers, white, black, result } = game
+  const { headers } = game
   const link = parseChessComGameUrl(headers.Link) || parseChessComGameUrl(headers.Site)
   const url = link?.canonicalUrl || ''
   if (link && parseChessComGameUrl(pending?.url) && !gameUrlsMatch(url, pending.url)) {
     throw Error('This PGN belongs to a different game. Copy the detected game or import separately with + Import Game.')
   }
+  return storeImport(pgn, game, url)
+}
+
+// A shortcut must prove the export belongs to this game. Unlike a manual
+// paste, missing identity is never enough to open a review.
+export async function prepareShortcutImport(pgn, pageUrl, result) {
+  const page = parseGameLink(pageUrl)
+  if (!page) throw Error('Open a finished numbered Chess.com game before using the shortcut.')
+  const game = parseGame(pgn)
+  const link = parseGameLink(game.headers.Link)
+  if (!link) throw Error('Exported PGN is missing a valid Chess.com game link.')
+  if (page.id !== link.id || (page.type && link.type && page.type !== link.type)) {
+    throw Error('Exported PGN belongs to a different game.')
+  }
+  if (result !== 'finished' && result !== game.result) throw Error('The exported game result does not match.')
+  const url = page.canonicalUrl || link.canonicalUrl
+  if (!url) throw Error('Game link is ambiguous. Import the PGN manually.')
+  const id = await storeImport(pgn.trim(), game, url)
+  return { id, url }
+}
+
+async function storeImport(pgn, game, url) {
+  const { white, black, result } = game
   const reviewId = await stageReview(pgn, url)
   const imported = { reviewId, pgn, url, white, black, result, endTime: Date.now(),
-    identity: link ? null : gameIdentity(game) }
+    identity: url ? null : gameIdentity(game) }
   // Two review tabs can import concurrently. Keep a small, independent recent list.
   await navigator.locks.request('recent-imports', async () => {
     const { imports = [] } = await local.get('imports')

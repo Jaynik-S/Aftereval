@@ -10,7 +10,7 @@ function storage() {
 }
 const local = storage()
 globalThis.chrome = { storage: { local, session: storage() } }
-const { prepareImport, mergeRecent } = await import('../src/library.js')
+const { prepareImport, prepareShortcutImport, mergeRecent } = await import('../src/library.js')
 const imports = async () => (await local.get('imports')).imports
 beforeEach(() => local.set({ imports: [] }))
 
@@ -48,4 +48,17 @@ test('retains the latest ten local imports, combining link aliases and repeated 
   assert.equal(items.length, 10)
   assert.equal(items[0].url, 'https://www.chess.com/game/live/11')
   assert.equal(items.at(-1).url, 'https://www.chess.com/game/live/2')
+})
+
+test('shortcut requires a matching finished export and retains the canonical URL for short links', async () => {
+  const short = url.replace('/live', '')
+  const shortPgn = game.pgn.replace(url, short)
+  await assert.rejects(prepareShortcutImport(shortPgn, short, '1-0'), /ambiguous/)
+  await assert.rejects(prepareShortcutImport(game.pgn, url, '0-1'), /result/)
+  await assert.rejects(prepareShortcutImport(game.pgn, url.replace('live', 'daily'), '1-0'), /different game/)
+  await assert.rejects(prepareShortcutImport(pgn, url, '1-0'), /missing/)
+  assert.deepEqual(await imports(), [])
+  const { id } = await prepareShortcutImport(shortPgn, url, '1-0')
+  assert.equal((await imports())[0].url, url)
+  assert.equal((await imports())[0].reviewId, id)
 })

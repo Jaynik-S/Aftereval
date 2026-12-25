@@ -228,6 +228,25 @@ textarea:focus-visible {
 }
 
 /* Status Banner */
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+
+.shortcut-row kbd {
+  margin-left: 4px;
+  padding: 2px 5px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+
 .status-banner {
   flex-shrink: 0;
   padding: 8px 16px;
