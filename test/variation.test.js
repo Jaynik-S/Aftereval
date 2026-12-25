@@ -361,3 +361,62 @@ test('a branch can complete a threefold repetition using positions from the play
   assert.equal(pos.terminal.score.cp, 0);
   assert.equal(store.playMove(4, { from: 'e2', to: 'e4' }).ok, false);
 });
+
+test('mainline getCurrentPosition exposes actual UCI history matching branch keys', () => {
+  const game = parseGame('1. e4 e5 2. Nf3 Nc6 1-0');
+  const store = createVariationStore(game);
+
+  assert.equal(store.getCurrentPosition(0).uciPosition, 'position startpos');
+  assert.equal(store.getCurrentPosition(1).uciPosition, 'position startpos moves e2e4');
+  const mainPos2 = store.getCurrentPosition(2);
+  assert.equal(mainPos2.isExploring, false);
+  assert.equal(mainPos2.uciPosition, 'position startpos moves e2e4 e7e5');
+
+  // Force a branch playing the exact same move as mainline at ply 1 (1...e5)
+  const branch = store.playMove(1, { from: 'e7', to: 'e5' }, { forceBranch: true });
+  assert.equal(branch.ok, true);
+  const branchPos2 = store.getCurrentPosition(1);
+  assert.equal(branchPos2.isExploring, true);
+  assert.equal(branchPos2.uciPosition, mainPos2.uciPosition);
+});
+
+test('an incomplete search is retried and a cache hit supersedes a stale request', async () => {
+  const queue = [];
+  const results = [];
+  const scheduler = createVariationScheduler({
+    createEngine: () => ({
+      ready: Promise.resolve(),
+      search(position, options) {
+        const task = deferred();
+        queue.push({ ...task, options });
+        return task.promise;
+      },
+      terminate() {},
+    }),
+  });
+  const request = position => scheduler.request({
+    position, turn: 'b', legalCount: 2, onResult: score => results.push(score),
+  });
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  const partial = { lines: [{ best: 'c7c5' }], incomplete: true };
+  const complete = { lines: [{ best: 'c7c5' }, { best: 'e7e5' }] };
+
+  request('a');
+  await tick();
+  assert.equal(queue[0].options.legalCount, 2);
+  queue[0].resolve(partial);
+  await tick();
+  assert.equal(scheduler.getCached('a'), null);
+  request('a');
+  await tick();
+  queue[1].resolve(complete);
+  await tick();
+
+  request('b');
+  await tick();
+  assert.equal(request('a').cached, true);
+  queue[2].resolve({ best: 'd7d5' });
+  await tick();
+  assert.deepEqual(results, [partial, complete, complete]);
+  scheduler.dispose();
+});

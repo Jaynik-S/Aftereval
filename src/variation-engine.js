@@ -24,7 +24,7 @@ export function createVariationScheduler({
   let pending = null;
 
   function cacheSet(key, score) {
-    if (!key || !score || typeof score !== 'object') return;
+    if (!key || score.incomplete) return;
     if (cache.has(key)) cache.delete(key);
     cache.set(key, score);
     while (cache.size > maxCacheSize) {
@@ -90,6 +90,7 @@ export function createVariationScheduler({
       if (typeof nodes === 'number' && Number.isFinite(nodes) && nodes > 0) {
         opts.nodes = Math.floor(nodes);
       }
+      if (task.legalCount) opts.legalCount = task.legalCount;
 
       const score = await currentEngine.search(task.position, opts);
       if (disposed || currentEngine !== engine) return;
@@ -117,7 +118,7 @@ export function createVariationScheduler({
     }
   }
 
-  function request({ key, position, turn, onStart = undefined, onResult, onError }) {
+  function request({ key, position, turn, legalCount = undefined, onStart = undefined, onResult, onError }) {
     if (disposed) {
       return { id: null, cached: false, disposed: true };
     }
@@ -131,7 +132,7 @@ export function createVariationScheduler({
       return { id, cached: true, score: cached };
     }
 
-    pending = { id, key: cacheKey, position, turn, onStart, onResult, onError };
+    pending = { id, key: cacheKey, position, turn, legalCount, onStart, onResult, onError };
     pump();
     return { id, cached: false };
   }

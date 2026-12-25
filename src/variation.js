@@ -44,6 +44,10 @@ export function createVariationStore(game) {
     return game.moves.slice(0, node.anchorPly).concat(pathTo(node).map(n => n.move));
   }
 
+  function formatUciPosition(moves) {
+    return moves.length ? 'position startpos moves ' + moves.map(m => m.lan).join(' ') : 'position startpos';
+  }
+
   function getCurrentPosition(mainPly = 0) {
     const anchorPly = active?.anchorPly ?? mainPly;
     if (lastPosition?.activeNode === active && lastPosition.anchorPly === anchorPly) return lastPosition;
@@ -51,11 +55,12 @@ export function createVariationStore(game) {
     const chess = new Chess(fen);
     const end = active ? active.terminal : terminal(chess,
       anchorPly === game.moves.length && game.drawn && !chess.isDraw());
+    const moves = active ? movesTo(active) : game.moves.slice(0, anchorPly);
     lastPosition = {
       isExploring: !!active, activeNode: active, anchorPly,
       ply: active?.ply ?? anchorPly, fen, turn: chess.turn(),
       lastMove: active?.move ?? game.moves[anchorPly - 1],
-      uciPosition: active ? 'position startpos moves ' + movesTo(active).map(m => m.lan).join(' ') : '',
+      uciPosition: formatUciPosition(moves),
       legalMoves: end ? [] : chess.moves({ verbose: true }),
       terminal: end,
     };

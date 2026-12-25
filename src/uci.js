@@ -36,6 +36,31 @@ function selectScore(iterations, best) {
   return { ...latest, second: null, secondBest: null, secondMate: null }
 }
 
+// Keep the interactive lines together even when a time limit interrupts a depth.
+// A partial result is usable for display after retry, but must not enter the cache.
+function selectCandidates(iterations, best, count, fallback) {
+  for (const entries of [...iterations.values()].reverse()) {
+    if (entries[0]?.best !== best) continue
+    const seen = new Set()
+    const lines = entries.slice(0, count).filter(line => {
+      if (!line || seen.has(line.best)) return false
+      seen.add(line.best)
+      return true
+    })
+    if (lines.length <= (fallback?.lines.length ?? 0)) continue
+    const second = lines[1]
+    const score = {
+      ...lines[0], lines,
+      second: second?.cp ?? null,
+      secondBest: second?.best ?? null,
+      secondMate: second?.mate ?? null,
+    }
+    if (lines.length === count) return score
+    fallback = { ...score, incomplete: true }
+  }
+  return fallback
+}
+
 export function createEngine({ multiPV = 1, hash = 8 } = {}) {
   const worker = new Worker('engine/stockfish.js')
   const send = command => worker.postMessage(command)
@@ -84,14 +109,16 @@ export function createEngine({ multiPV = 1, hash = 8 } = {}) {
   const ready = initialize()
 
   /** @param {string} position
-   * @param {{turn: string, movetime: number, nodes?: number}} options */
-  async function search(position, { turn, movetime, nodes }) {
+   * @param {{turn: string, movetime: number, nodes?: number, legalCount?: number}} options */
+  async function search(position, { turn, movetime, nodes, legalCount = multiPV }) {
     await ready
     if (closed) throw new DOMException('Analysis cancelled', 'AbortError')
     if (pending) throw Error('Engine already busy')
+    const targetLines = Math.min(multiPV, legalCount)
     const limits = (nodes ? ' nodes ' + nodes : '') + ' movetime ' + movetime
-    // A time cutoff can occasionally leave only a bound for a new best move.
-    // A single shallow fixed-depth retry yields a complete iteration in that case.
+    // A time cutoff can occasionally leave only a bound or partial iteration for
+    // the best move. A single shallow fixed-depth retry yields a complete iteration.
+    let fallback = null
     for (const command of ['go' + limits, 'go depth 6']) {
       const iterations = new Map()
       send(position)
@@ -103,9 +130,16 @@ export function createEngine({ multiPV = 1, hash = 8 } = {}) {
         if (!iterations.has(depth)) iterations.set(depth, [])
         iterations.get(depth)[index - 1] = score
       })
-      const score = selectScore([...iterations.values()], result.split(' ')[1])
-      if (score) return score
+      const best = result.split(' ')[1]
+      if (multiPV >= 3) {
+        fallback = selectCandidates(iterations, best, targetLines, fallback)
+        if (fallback && !fallback.incomplete) return fallback
+      } else {
+        const score = selectScore([...iterations.values()], best)
+        if (score) return score
+      }
     }
+    if (fallback) return fallback
     throw Error('Stockfish returned no usable evaluation. Retry the position.')
   }
 
