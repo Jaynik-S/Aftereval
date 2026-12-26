@@ -6,7 +6,7 @@ const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/
 
 const MAX_NORMAL_PLIES = 8
 const MAX_MATE_PLIES = 10
-const DEFAULT_STEP_DELAY_MS = 750
+const DEFAULT_STEP_DELAY_MS = 1250
 const RESUME_DELAY_MS = 260
 const EXTENSION_WAIT_TIMEOUT_MS = 2200
 

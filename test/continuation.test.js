@@ -58,6 +58,9 @@ function createFakeTimers() {
     pendingCount() {
       return tasks.size
     },
+    nextDelay() {
+      return tasks.values().next().value?.ms
+    },
     runNext() {
       const first = tasks.entries().next()
       if (first.done) return false
@@ -238,7 +241,6 @@ test('createLinePlayer handles auto-play, pause/resume, replay, lazy extension, 
 
   const played = []
   const player = createLinePlayer({
-    stepDelayMs: 500,
     setTimer: timers.setTimer,
     clearTimer: timers.clearTimer,
     playStep: ({ anchorPly, uci, isFirst }) => {
@@ -274,6 +276,8 @@ test('createLinePlayer handles auto-play, pause/resume, replay, lazy extension, 
   assert.equal(player.getState().waitingForExtension, false)
   assert.equal(player.getState().totalSteps, 2)
 
+  assert.equal(timers.nextDelay(), 1250)
+
   // Pause before timer fires -> no stale timer remains
   player.pause()
   assert.equal(player.getState().status, 'paused')
@@ -282,6 +286,7 @@ test('createLinePlayer handles auto-play, pause/resume, replay, lazy extension, 
   // Resume -> schedules next step, executes Rd8# and ends cleanly at checkmate
   player.resume()
   assert.equal(player.getState().status, 'playing')
+  assert.equal(timers.nextDelay(), 260)
   assert.equal(timers.runNext(), true)
   assert.deepEqual(played, ['Nxb8', 'Rd8#'])
   assert.equal(player.getState().status, 'ended')
@@ -292,6 +297,7 @@ test('createLinePlayer handles auto-play, pause/resume, replay, lazy extension, 
   assert.equal(player.replay(), true)
   assert.equal(player.getState().status, 'playing')
   assert.equal(timers.pendingCount(), 1)
+  assert.equal(timers.nextDelay(), 1250)
   player.cancel()
   assert.equal(player.getState().status, 'idle')
   assert.equal(timers.pendingCount(), 0)
