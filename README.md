@@ -16,10 +16,10 @@
   </p>
 </div>
 
-https://github.com/user-attachments/assets/624029a9-db27-41f8-8ff3-89b64e72971f
+https://github.com/user-attachments/assets/ebc14a13-ec07-49c3-b9dc-1e6323262b59
 
 <p align="center">
-  <sub>Press <code>Alt+A</code> after a Chess.com match to auto-load a full Stockfish 19 review in a new tab — clickable move breakdown, auto-playing tactical continuations, and live Top 3 variations running 100% locally in Chrome.</sub>
+  <sub>Finish a Chess.com match and press <code>Alt+A</code> (or click <strong>Analyze</strong> in the popup) to open a full Stockfish 19 review — accuracy and estimated phase ratings, clickable move breakdown, Top 3 engine lines, and auto-playing <code>Show Line</code> tactical continuations running 100% locally in Chrome.</sub>
 </p>
 
 ## Why Aftereval?

@@ -3,3 +3,7 @@ dist/
 *.log
 test-output/
 release/
+.hyperframes-demo/
+.tmp-demo/
+.DS_Store
+Thumbs.db
