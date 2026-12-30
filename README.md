@@ -3,6 +3,9 @@
   <h1>Aftereval</h1>
   <p><strong>Free, unlimited post-game chess review in Chrome — a local alternative to Chess.com Diamond Game Review.</strong></p>
   <p>
+    <strong><a href="https://chromewebstore.google.com/detail/aftereval/ijagekelcmhindiakfggiafmafmkldlo">Install from Chrome Web Store ↗</a></strong>
+  </p>
+  <p>
     <a href="#features">Features</a> ·
     <a href="#quick-start">Quick Start</a> ·
     <a href="#controls">Controls</a> ·
@@ -84,6 +87,12 @@ Finish a match on Chess.com, press **`Alt+A`** (or click **Analyze** when the po
 
 ## Quick Start
 
+1. Install **[Aftereval from the Chrome Web Store](https://chromewebstore.google.com/detail/aftereval/ijagekelcmhindiakfggiafmafmkldlo)** *(requires Google Chrome 127+)*.
+2. Pin **Aftereval** to your Chrome toolbar.
+3. Finish a game on Chess.com and press **`Alt+A`** to auto-load your review in a new tab—or open the popup, save your **Chess.com username** (reload open Chess.com tabs once), and click **Analyze** whenever a finished match is detected.
+
+### Build from Source
+
 **Requirements:** Google Chrome 127+ and Node.js 24+ (to build `dist/`).
 
 ```bash
@@ -93,9 +102,7 @@ npm ci
 npm run build
 ```
 
-1. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select **`dist/`**.
-2. Pin **Aftereval** to your Chrome toolbar.
-3. Finish a game on Chess.com and press **`Alt+A`** to auto-load your review in a new tab—or open the popup, save your **Chess.com username** (reload open Chess.com tabs once), and click **Analyze** whenever a finished match is detected.
+Then open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select **`dist/`**.
 
 ### Keyboard Shortcut (`Alt+A`)
 
